@@ -60,6 +60,16 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Shared secret for the MCP endpoint. Set NUXT_MCP_SECRET; empty = /mcp is off.
     mcpSecret: "",
+    // --- Private inbox tools (/mcp/inbox + /admin Inboxes & Applications) ---
+    // Separate secret for /mcp/inbox. Empty = /mcp/inbox is off.
+    mcpInboxSecret: "",
+    // Comma-separated emails allowed to use the private admin APIs.
+    adminEmails: "",
+    // Google OAuth client (Web application) for connecting Gmail, read-only.
+    googleClientId: "",
+    googleClientSecret: "",
+    // 64 hex chars; encrypts stored Google refresh tokens.
+    tokenEncryptionKey: "",
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || "http://localhost:3000",
     },

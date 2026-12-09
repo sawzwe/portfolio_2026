@@ -136,6 +136,16 @@
     <div v-show="tab === 'Site'">
       <AdminSiteEditor v-if="site" :site="site" @save="onSaveSite" />
     </div>
+
+    <!-- INBOXES TAB (private: Gmail connections for /mcp/inbox) -->
+    <div v-if="tab === 'Inboxes'">
+      <AdminInboxes @message="flash" @error="(m) => (errorMsg = m)" />
+    </div>
+
+    <!-- APPLICATIONS TAB (job tracker, filled by Claude via /mcp/inbox) -->
+    <div v-if="tab === 'Applications'">
+      <AdminApplications @message="flash" @error="(m) => (errorMsg = m)" />
+    </div>
   </div>
 </template>
 
@@ -152,8 +162,11 @@ const user = useSupabaseUser();
 const router = useRouter();
 const admin = useAdmin();
 
-const tabs = ["Projects", "Timeline", "Site"] as const;
-const tab = ref<(typeof tabs)[number]>("Projects");
+const tabs = ["Projects", "Timeline", "Site", "Inboxes", "Applications"] as const;
+type Tab = (typeof tabs)[number];
+const route = useRoute();
+const initialTab = String(route.query.tab || "");
+const tab = ref<Tab>((tabs as readonly string[]).includes(initialTab) ? (initialTab as Tab) : "Projects");
 
 const projects = ref<Project[]>([]);
 const timeline = ref<TimelineEntry[]>([]);
@@ -197,7 +210,15 @@ async function loadAll() {
   }
 }
 
-onMounted(loadAll);
+onMounted(() => {
+  loadAll();
+  // Messages from the Google connect flow (/api/google/callback).
+  if (route.query.connected) flash(`Connected ${route.query.connected}.`);
+  if (route.query.inbox_error) errorMsg.value = String(route.query.inbox_error);
+  if (route.query.connected || route.query.inbox_error) {
+    router.replace({ query: { tab: route.query.tab } });
+  }
+});
 
 // ---- Projects ----
 function newProject() {

@@ -1,8 +1,9 @@
 // server/middleware/mcp-auth.ts
-// Guards the MCP endpoint (/mcp). The tools write to the database with the
-// Supabase secret key, so every request must carry
-//   Authorization: Bearer <NUXT_MCP_SECRET>
-// If NUXT_MCP_SECRET is not set, the endpoint is switched off (404).
+// Guards every MCP endpoint. Each one has its own secret, sent as
+//   Authorization: Bearer <secret>
+//   /mcp        portfolio content   NUXT_MCP_SECRET
+//   /mcp/inbox  Gmail + job tracker NUXT_MCP_INBOX_SECRET (private, separate on purpose)
+// If an endpoint's secret is not set, that endpoint is switched off (404).
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createError, defineEventHandler, getHeader, getRequestURL, setHeader } from "h3";
 
@@ -14,10 +15,12 @@ function sameSecret(a: string, b: string): boolean {
 }
 
 export default defineEventHandler((event) => {
-  const path = getRequestURL(event).pathname;
+  const path = getRequestURL(event).pathname.replace(/\/+$/, "");
   if (path !== "/mcp" && !path.startsWith("/mcp/")) return;
 
-  const secret = String(useRuntimeConfig(event).mcpSecret || "");
+  const config = useRuntimeConfig(event);
+  const isInbox = path === "/mcp/inbox" || path.startsWith("/mcp/inbox/");
+  const secret = String((isInbox ? config.mcpInboxSecret : config.mcpSecret) || "");
   if (!secret) {
     throw createError({ statusCode: 404, statusMessage: "Not Found" });
   }
