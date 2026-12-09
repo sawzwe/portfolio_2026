@@ -1,6 +1,8 @@
 <!-- components/AdminApplications.vue — job application tracker (filled by Claude via /mcp/inbox) -->
 <template>
   <div>
+    <AdminApplicationsDashboard v-if="!loading && rows.length" :rows="rows" />
+
     <div class="flex justify-between items-center flex-wrap" style="gap: 16px; margin-bottom: 20px">
       <div class="flex items-center flex-wrap" style="gap: 8px">
         <button
