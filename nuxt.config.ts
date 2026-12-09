@@ -9,7 +9,25 @@ export default defineNuxtConfig({
   nitro: {
     preset: "vercel",
   },
-  modules: ["@nuxtjs/tailwindcss", "@nuxtjs/supabase", "@tresjs/nuxt"],
+  modules: [
+    "@nuxtjs/tailwindcss",
+    "@nuxtjs/supabase",
+    "@tresjs/nuxt",
+    "@nuxtjs/mcp-toolkit",
+  ],
+  // MCP server at /mcp so an AI client (Claude, or any MCP client) can manage
+  // the portfolio content. Tools live in server/mcp/tools; the endpoint is
+  // guarded by server/middleware/mcp-auth.ts (Bearer NUXT_MCP_SECRET).
+  mcp: {
+    name: "sawzwe-portfolio",
+    version: "1.0.0",
+    instructions: [
+      "Tools for managing Saw Zwe Wai Yan's portfolio site content (projects, career timeline, site profile).",
+      "Projects are keyed by a URL slug id and shown at /projects/<id>.",
+      "Write in plain English with no inflated language, and describe contributions accurately.",
+      "Read the current data before changing it, and confirm with the user before creating or deleting anything.",
+    ].join(" "),
+  },
   // Dev only: serves the sawmill reference image for the "O" overlay
   // (SawmillDevOverlay.vue). Not part of the build, so references/ never ships.
   devServerHandlers: [
@@ -40,6 +58,8 @@ export default defineNuxtConfig({
     },
   },
   runtimeConfig: {
+    // Shared secret for the MCP endpoint. Set NUXT_MCP_SECRET; empty = /mcp is off.
+    mcpSecret: "",
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || "http://localhost:3000",
     },
