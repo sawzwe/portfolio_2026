@@ -1,57 +1,44 @@
-<!-- components/AdminInboxes.vue — connect Gmail inboxes (read-only) for the private /mcp/inbox tools -->
+<!-- components/AdminInboxes.vue — Settings → Integrations: connect Gmail accounts (read-only)
+     for the private /mcp/inbox tools (job applications today, anything later). -->
 <template>
-  <div style="max-width: 760px">
-    <p class="text-[13px]" style="color: #6f6f6f; line-height: 1.6; margin: 0 0 20px">
-      Connected inboxes can be searched and read by Claude through the private
-      <code>/mcp/inbox</code> connector. Access is read-only: nothing can be sent or deleted.
-      While the Google app is in Testing, Google ends access after 7 days; when an inbox shows
-      <strong>expired</strong>, press Reconnect.
-    </p>
-
-    <div v-if="loading" class="text-[13px]" style="color: #b3b3af">Loading…</div>
-
-    <div v-else>
-      <div
-        v-for="i in inboxes"
-        :key="i.id"
-        class="flex items-center justify-between"
-        style="padding: 16px 0; border-bottom: 1px solid #e4e4e0; gap: 16px"
-      >
+  <div class="integrations">
+    <section class="card">
+      <div class="head">
+        <span class="logo"><UiIcon name="mail" :size="22" /></span>
         <div>
-          <div class="text-[15px] font-bold">{{ i.email }}</div>
-          <div class="text-[12px]" style="color: #8a8a8a; margin-top: 4px">
-            <span :style="{ color: i.status === 'ok' ? '#1a7f37' : '#b00020', fontWeight: 700 }">
-              {{ i.status === "ok" ? "Connected" : "Expired" }}
-            </span>
-            · since {{ day(i.connected_at) }}
-            <template v-if="i.last_used_at"> · last used {{ day(i.last_used_at) }}</template>
-          </div>
-        </div>
-        <div class="flex" style="gap: 14px">
-          <a
-            :href="`/api/google/connect?login_hint=${encodeURIComponent(i.email)}`"
-            class="text-[12px] tracking-[0.1em] uppercase"
-            >Reconnect</a
-          >
-          <button
-            type="button"
-            class="text-[12px] tracking-[0.1em] uppercase bg-transparent border-0 cursor-pointer p-0"
-            style="color: #b00020"
-            @click="remove(i)"
-          >
-            Remove
-          </button>
+          <h2>Gmail</h2>
+          <p>
+            Lets Claude search and read your email through your private connector. It's used for
+            job applications today and can be used for anything else later. Access is read-only:
+            nothing can be sent or deleted.
+          </p>
         </div>
       </div>
-      <p v-if="!inboxes.length" class="text-[13px]" style="color: #8a8a8a">No inboxes connected yet.</p>
 
-      <a
-        href="/api/google/connect"
-        class="inline-block text-[12px] font-bold tracking-[0.1em] uppercase"
-        style="background: #111; color: #fff; padding: 12px 22px; border-radius: 99px; margin-top: 24px"
-        >+ Connect a Gmail inbox</a
-      >
-    </div>
+      <div v-if="loading" class="muted">Loading…</div>
+      <template v-else>
+        <ul class="accounts">
+          <li v-for="i in inboxes" :key="i.id">
+            <div class="who">
+              <div class="email">{{ i.email }}</div>
+              <div class="meta">
+                <span class="status" :class="i.status === 'ok' ? 'ok' : 'bad'">
+                  {{ i.status === "ok" ? "Connected" : "Expired, reconnect" }}
+                </span>
+                · since {{ day(i.connected_at) }}
+                <template v-if="i.last_used_at"> · last used {{ day(i.last_used_at) }}</template>
+              </div>
+            </div>
+            <div class="actions">
+              <a :href="`/api/google/connect?login_hint=${encodeURIComponent(i.email)}`">Reconnect</a>
+              <button type="button" class="danger" @click="remove(i)">Remove</button>
+            </div>
+          </li>
+        </ul>
+        <p v-if="!inboxes.length" class="muted">No accounts connected yet.</p>
+        <a href="/api/google/connect" class="btn"><UiIcon name="plus" :size="16" :stroke="2.2" />Connect a Gmail account</a>
+      </template>
+    </section>
   </div>
 </template>
 
@@ -101,3 +88,29 @@ function errText(e: unknown) {
 
 onMounted(load);
 </script>
+
+<style scoped>
+.integrations { max-width: 760px; }
+.card { background: #fff; border: 1px solid #e4e4e0; border-radius: 16px; padding: 22px; }
+.head { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 18px; }
+.logo { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px;
+  background: #f0f0ec; color: #111; flex: none; }
+.head h2 { margin: 2px 0 6px; font-size: 17px; font-weight: 700; }
+.head p { margin: 0; font-size: 13px; line-height: 1.6; color: #6f6f6f; }
+.muted { font-size: 13px; color: #8a8a8a; }
+.accounts { list-style: none; margin: 0; padding: 0; border-top: 1px solid #efefeb; }
+.accounts li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0;
+  border-bottom: 1px solid #efefeb; flex-wrap: wrap; }
+.who { min-width: 0; }
+.email { font-size: 15px; font-weight: 600; color: #111; overflow-wrap: anywhere; }
+.meta { font-size: 12px; color: #8a8a8a; margin-top: 4px; }
+.status { font-weight: 700; }
+.status.ok { color: #1a7f37; }
+.status.bad { color: #b00020; }
+.actions { display: flex; gap: 16px; font-size: 13px; }
+.actions a { color: #111; text-decoration: underline; text-underline-offset: 3px; }
+.actions button { border: 0; background: none; padding: 0; cursor: pointer; font-size: 13px; }
+.danger { color: #b00020; }
+.btn { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; background: #111; color: #fff; font-size: 13px;
+  font-weight: 700; padding: 11px 18px; border-radius: 99px; text-decoration: none; }
+</style>

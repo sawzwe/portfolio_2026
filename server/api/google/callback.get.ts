@@ -4,7 +4,7 @@ import { defineEventHandler, deleteCookie, getCookie, getQuery, getRequestURL, s
 import { requireAdmin } from "../../utils/admin-auth";
 import { googleConfig, saveInbox } from "../../utils/gmail";
 
-const back = (params: Record<string, string>) => `/admin?${new URLSearchParams({ tab: "Inboxes", ...params })}`;
+const back = (params: Record<string, string>) => `/admin?${new URLSearchParams({ tab: "Integrations", ...params })}`;
 
 export default defineEventHandler(async (event) => {
   await requireAdmin(event);
