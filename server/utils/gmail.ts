@@ -130,7 +130,7 @@ async function accessToken(email: string): Promise<string> {
       await markInbox(email, { status: "expired", last_error: reason });
       throw createError({
         statusCode: 401,
-        message: `Google access for ${email} has expired. Reconnect it in /admin → Inboxes.`,
+        message: `Google access for ${email} has expired. Reconnect it in /admin → Settings → Integrations.`,
       });
     }
     throw createError({ statusCode: 502, message: `Google token refresh failed for ${email}: ${reason}` });

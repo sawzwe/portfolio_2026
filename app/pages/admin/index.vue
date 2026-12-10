@@ -1,66 +1,6 @@
 <!-- pages/admin/index.vue -->
 <template>
-  <div class="min-h-screen box-border" style="padding: 40px 44px 80px">
-    <!-- Header -->
-    <div class="flex justify-between items-center" style="margin-bottom: 40px">
-      <div>
-        <div
-          class="text-[12px] tracking-[0.22em] text-grey-700 uppercase"
-          style="margin-bottom: 8px"
-        >
-          Admin
-        </div>
-        <h1
-          class="m-0 font-bold"
-          style="font-size: 28px; letter-spacing: -0.02em"
-        >
-          Content
-        </h1>
-      </div>
-      <div class="flex items-center" style="gap: 20px">
-        <span class="text-[12px]" style="color: #b3b3af">{{
-          user?.email
-        }}</span>
-        <NuxtLink
-          to="/"
-          target="_blank"
-          class="text-[12px] tracking-[0.12em] uppercase"
-          >View site ↗</NuxtLink
-        >
-        <button
-          type="button"
-          class="text-[12px] tracking-[0.12em] uppercase bg-transparent border-0 cursor-pointer p-0"
-          style="color: #b00020"
-          @click="signOut"
-        >
-          Sign out
-        </button>
-      </div>
-    </div>
-
-    <!-- Tabs -->
-    <div
-      class="flex"
-      style="gap: 28px; border-bottom: 1px solid #e4e4e0; margin-bottom: 36px"
-    >
-      <button
-        v-for="t in tabs"
-        :key="t"
-        type="button"
-        class="text-[13px] tracking-[0.12em] uppercase bg-transparent border-0 cursor-pointer"
-        style="padding: 0 0 14px"
-        :style="{
-          fontWeight: tab === t ? 700 : 400,
-          color: tab === t ? '#111' : '#b3b3af',
-          borderBottom: tab === t ? '2px solid #111' : '2px solid transparent',
-          marginBottom: '-1px',
-        }"
-        @click="tab = t"
-      >
-        {{ t }}
-      </button>
-    </div>
-
+  <AdminShell :active="tab">
     <p v-if="banner" style="color: #1a7f37; font-size: 13px; margin: 0 0 20px">
       {{ banner }}
     </p>
@@ -137,8 +77,8 @@
       <AdminSiteEditor v-if="site" :site="site" @save="onSaveSite" />
     </div>
 
-    <!-- INBOXES TAB (private: Gmail connections for /mcp/inbox) -->
-    <div v-if="tab === 'Inboxes'">
+    <!-- SETTINGS → INTEGRATIONS (private: Gmail connections for /mcp/inbox) -->
+    <div v-if="tab === 'Integrations'">
       <AdminInboxes @message="flash" @error="(m) => (errorMsg = m)" />
     </div>
 
@@ -146,11 +86,11 @@
     <div v-if="tab === 'Applications'">
       <AdminApplications @message="flash" @error="(m) => (errorMsg = m)" />
     </div>
-  </div>
+  </AdminShell>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import type { Project, TimelineEntry, SiteData } from "~/types/site";
 import { rowToSite, type SiteRow } from "~/types/database";
 
@@ -158,15 +98,18 @@ import { rowToSite, type SiteRow } from "~/types/database";
 definePageMeta({ layout: false });
 
 const supabase = useSupabaseClient();
-const user = useSupabaseUser();
 const router = useRouter();
 const admin = useAdmin();
 
-const tabs = ["Projects", "Timeline", "Site", "Inboxes", "Applications"] as const;
+const tabs = ["Projects", "Timeline", "Site", "Integrations", "Applications"] as const;
 type Tab = (typeof tabs)[number];
 const route = useRoute();
-const initialTab = String(route.query.tab || "");
-const tab = ref<Tab>((tabs as readonly string[]).includes(initialTab) ? (initialTab as Tab) : "Projects");
+// The tab lives in the URL (?tab=Projects), so the sidebar links and the back button work.
+const tab = computed<Tab>(() => {
+  let q = String(route.query.tab || "");
+  if (q === "Inboxes") q = "Integrations"; // old links
+  return (tabs as readonly string[]).includes(q) ? (q as Tab) : "Projects";
+});
 
 const projects = ref<Project[]>([]);
 const timeline = ref<TimelineEntry[]>([]);
@@ -301,10 +244,5 @@ async function onSaveSite(s: SiteData) {
   }
 }
 
-async function signOut() {
-  await supabase.auth.signOut();
-  router.replace("/admin/login");
-}
-
-useHead({ title: "Admin — Content" });
+useHead({ title: "Admin" });
 </script>

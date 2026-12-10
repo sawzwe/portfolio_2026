@@ -5,7 +5,7 @@ export default defineMcpTool({
   name: "list_inboxes",
   title: "List connected inboxes",
   description:
-    "List the Gmail inboxes connected in the portfolio admin, with status. 'expired' means Google access lapsed and Saw must reconnect it in /admin → Inboxes.",
+    "List the Gmail inboxes connected in the portfolio admin, with status. 'expired' means Google access lapsed and Saw must reconnect it in /admin → Settings → Integrations.",
   annotations: { readOnlyHint: true },
   handler: async () => {
     const rows = await listInboxes();
