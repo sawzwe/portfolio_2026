@@ -21,6 +21,8 @@ export default defineMcpHandler({
     "call list_habits first if unsure of the names, and save_habit only when he asks to add or change a habit. Reply with his streaks.",
     "Spending: when Saw mentions money he spent, call log_spending (baht by default), picking a category and need or want.",
     "Ask instead of guessing a missing amount. Keep replies short.",
+    "Bank statements: parse every transaction, leave out moves between his own accounts and transfers that came back, then import_spending with a sourceRef per transaction.",
+    "After an import or when asked, look at toCheck from list_spending and ask him what the big vague ones were, then fix them with update_spending.",
     "Growth: when Saw gives his weight or a body measurement, call log_body (kg and cm); use list_body for history and trends.",
   ].join(" "),
 });

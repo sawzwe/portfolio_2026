@@ -179,9 +179,18 @@ export const EXPENSE_CATEGORIES = [
   "Learning",
   "Gifts",
   "Travel",
+  "Visa & fees",
+  "Betting",
+  "Loans",
+  "Family",
+  "Business",
+  "Transfers abroad",
   "Other",
 ] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** Money that leaves but isn't everyday spending: shown, but kept out of the budget and the chart by default. */
+export const OUTSIDE_BUDGET: readonly string[] = ["Business", "Transfers abroad", "Loans", "Family"];
 
 export interface Expense {
   id: string;
@@ -191,28 +200,52 @@ export interface Expense {
   category: string;
   need: boolean;
   note: string;
+  source: string;
+  source_ref: string | null;
   created_at: string;
 }
 
 const toExpense = (r: Record<string, unknown>) => ({ ...r, amount: Number(r.amount) }) as Expense;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const isCategory = (c?: string) => (EXPENSE_CATEGORIES as readonly string[]).includes(c ?? "");
 
-export async function addExpenses(
-  items: { spent_on?: string; amount: number; currency?: string; category?: string; need?: boolean; note?: string }[],
-) {
-  const rows = items.map((i) => ({
+type NewExpense = {
+  spent_on?: string; amount: number; currency?: string; category?: string; need?: boolean; note?: string;
+  source?: "manual" | "bank" | "recurring"; source_ref?: string;
+};
+function toRow(i: NewExpense) {
+  return {
     spent_on: i.spent_on || today(),
-    amount: Math.round(i.amount * 100) / 100,
+    amount: round2(i.amount),
     currency: (i.currency || "THB").toUpperCase(),
-    category: (EXPENSE_CATEGORIES as readonly string[]).includes(i.category ?? "") ? i.category : "Other",
+    category: isCategory(i.category) ? i.category : "Other",
     need: i.need ?? true,
     note: (i.note ?? "").trim(),
-  }));
-  const { data, error } = await portfolioDb().from("expenses").insert(rows).select("*");
+    source: i.source ?? "manual",
+    source_ref: i.source_ref ?? null,
+  };
+}
+
+export async function addExpenses(items: NewExpense[]) {
+  const { data, error } = await portfolioDb().from("expenses").insert(items.map(toRow)).select("*");
   if (error) fail("Could not save spending", error);
   return (data ?? []).map(toExpense);
 }
 
-export async function updateExpense(id: string, patch: Partial<Omit<Expense, "id" | "created_at">>) {
+/** Add entries that carry a source_ref (bank import, repeat expense); ones already saved are skipped. */
+export async function importExpenses(items: (NewExpense & { source_ref: string })[]) {
+  if (!items.length) return { added: 0, skipped: 0, expenses: [] as Expense[] };
+  const { data, error } = await portfolioDb()
+    .from("expenses")
+    .upsert(items.map(toRow), { onConflict: "source_ref", ignoreDuplicates: true })
+    .select("*");
+  if (error) fail("Could not import spending", error);
+  const added = (data ?? []).map(toExpense);
+  return { added: added.length, skipped: items.length - added.length, expenses: added };
+}
+
+export async function updateExpense(id: string, patch: Partial<Pick<Expense, "spent_on" | "amount" | "category" | "need" | "note">>) {
+  if (patch.category !== undefined && !isCategory(patch.category)) throw createError({ statusCode: 400, message: "Unknown category." });
   const { data, error } = await portfolioDb().from("expenses").update(patch).eq("id", id).select("*").maybeSingle();
   if (error) fail("Could not update spending", error);
   if (!data) throw createError({ statusCode: 404, message: `No spending entry with id ${id}.` });
@@ -226,10 +259,132 @@ export async function deleteExpense(id: string) {
   return { deleted: id };
 }
 
+// ---------- settings: budget + "check this" thresholds ----------
+
+export interface SpendingSettings { monthlyBudget: number | null; bigItem: number; bigDay: number }
+
+export async function getSpendingSettings(): Promise<SpendingSettings> {
+  const { data, error } = await portfolioDb().from("spending_settings").select("*").eq("id", 1).maybeSingle();
+  if (error) fail("Could not read spending settings", error);
+  return {
+    monthlyBudget: data?.monthly_budget != null ? Number(data.monthly_budget) : null,
+    bigItem: data?.big_item != null ? Number(data.big_item) : 500,
+    bigDay: data?.big_day != null ? Number(data.big_day) : 1000,
+  };
+}
+
+export async function setSpendingSettings(patch: Partial<SpendingSettings>) {
+  const cur = await getSpendingSettings();
+  const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+  const { error } = await portfolioDb().from("spending_settings").upsert(
+    { id: 1, monthly_budget: next.monthlyBudget, big_item: next.bigItem, big_day: next.bigDay, updated_at: new Date().toISOString() },
+    { onConflict: "id" },
+  );
+  if (error) fail("Could not save spending settings", error);
+  return next as SpendingSettings;
+}
+
+// ---------- repeat expenses ----------
+
+export interface RecurringExpense {
+  id: string; amount: number; currency: string; category: string; need: boolean; note: string; day_of_month: number; active: boolean;
+}
+
+export async function listRecurring(): Promise<RecurringExpense[]> {
+  const { data, error } = await portfolioDb().from("recurring_expenses").select("*").eq("active", true).order("day_of_month");
+  if (error) fail("Could not list repeat expenses", error);
+  return (data ?? []).map((r) => ({ ...r, amount: Number(r.amount) })) as RecurringExpense[];
+}
+
+export async function saveRecurring(input: { id?: string; amount?: number; category?: string; need?: boolean; note?: string; dayOfMonth?: number; active?: boolean }) {
+  const row: Record<string, unknown> = {};
+  if (input.amount !== undefined) row.amount = round2(input.amount);
+  if (input.category !== undefined) row.category = isCategory(input.category) ? input.category : "Other";
+  if (input.need !== undefined) row.need = input.need;
+  if (input.note !== undefined) row.note = input.note.trim();
+  if (input.dayOfMonth !== undefined) row.day_of_month = Math.min(28, Math.max(1, Math.round(input.dayOfMonth)));
+  if (input.active !== undefined) row.active = input.active;
+  const db = portfolioDb();
+  const q = input.id
+    ? db.from("recurring_expenses").update(row).eq("id", input.id).select("*").maybeSingle()
+    : db.from("recurring_expenses").insert(row).select("*").single();
+  const { data, error } = await q;
+  if (error) fail("Could not save repeat expense", error);
+  if (!data) throw createError({ statusCode: 404, message: "Repeat expense not found." });
+  await applyRecurring();
+  return { ...data, amount: Number(data.amount) } as RecurringExpense;
+}
+
+/** Add each active repeat expense once for this month, once its day has come. Safe to call any time. */
+export async function applyRecurring() {
+  const t = today();
+  const month = t.slice(0, 7), dayNum = Number(t.slice(8, 10));
+  const due = (await listRecurring()).filter((r) => r.day_of_month <= dayNum);
+  return importExpenses(
+    due.map((r) => ({
+      spent_on: `${month}-${String(r.day_of_month).padStart(2, "0")}`, amount: r.amount, currency: r.currency,
+      category: r.category, need: r.need, note: r.note, source: "recurring" as const, source_ref: `rec:${r.id}:${month}`,
+    })),
+  );
+}
+
+// ---------- one-line logging ----------
+
+/** Words that point to a category. First match wins, so more specific words come first. */
+const KEYWORDS: [ExpenseCategory, boolean, RegExp][] = [
+  ["Betting", false, /\b(1xbet|bet|betting|casino|lottery|lotto)\b/i],
+  ["Subscriptions", false, /\b(netflix|spotify|youtube|chatgpt|claude|icloud|google one|disney|prime|subscription)\b/i],
+  ["Transport", true, /\b(bts|mrt|arl|grab|bolt|taxi|bus|motorbike|motorcycle|win|songthaew|fuel|petrol|parking|train)\b/i],
+  ["Bills", true, /\b(ais|true|dtac|internet|wifi|electric|electricity|water bill|phone|data)\b/i],
+  ["Rent", true, /\b(rent|condo|dorm)\b/i],
+  ["Health", true, /\b(pharmacy|clinic|hospital|medicine|doctor|dentist|vitamin)\b/i],
+  ["Personal care", true, /\b(haircut|barber|skincare|sunscreen|cleanser|moisturi[sz]er|shampoo|soap|toothpaste|laundry)\b/i],
+  ["Groceries", true, /\b(lotus|lotuss|big c|makro|tops|villa|market|groceries|grocery|eggs?|milk|oats|bananas?|rice bag)\b/i],
+  ["Learning", true, /\b(book|course|udemy|class|tuition)\b/i],
+  ["Gifts", false, /\b(gift|present|donation)\b/i],
+  ["Travel", false, /\b(hotel|flight|airbnb|trip|ticket)\b/i],
+  ["Fun", false, /\b(movie|cinema|game|games|steam|cs2|bar|karaoke|concert)\b/i],
+  ["Shopping", false, /\b(shopee|lazada|uniqlo|clothes|shirt|tee|jacket|shoes|pants|ikea|shopping)\b/i],
+  ["Food", true, /\b(food|rice|chicken|pork|noodles?|khao|kaprao|coffee|tea|7-?11|seven|breakfast|lunch|dinner|snack|water|juice|meal|grabfood|lineman|foodpanda|bubble)\b/i],
+];
+export function guessCategory(text: string): { category: ExpenseCategory; need: boolean } {
+  for (const [category, need, re] of KEYWORDS) if (re.test(text)) return { category, need };
+  return { category: "Other", need: true };
+}
+
+/**
+ * "rice 60, BTS 32, grab 120 yesterday" → three entries.
+ * Each part is a note and an amount in either order; "yesterday", "today" or a YYYY-MM-DD date
+ * anywhere in the line sets the day for all of them.
+ */
+export function parseQuickLine(text: string, fallbackDay = today()) {
+  let day = fallbackDay;
+  let line = text.replace(/\b(\d{4}-\d{2}-\d{2})\b/, (_, d) => ((day = d), ""));
+  line = line.replace(/\byesterday\b/i, () => ((day = addDays(fallbackDay, -1)), "")).replace(/\btoday\b/i, "");
+  const items: { amount: number; note: string; category: ExpenseCategory; need: boolean; spent_on: string }[] = [];
+  const skipped: string[] = [];
+  for (const raw of line.split(/[,;\n+]+/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    // The amount is the last word that is only a number ("7-11 45" → 45, "฿60 rice" → 60, "60baht" → 60).
+    const words = part.split(/\s+/);
+    const at = words.map((w) => /^(?:฿|thb)?\d+(?:[.,]\d{1,2})?(?:baht|thb|฿|b)?$/i.test(w)).lastIndexOf(true);
+    if (at < 0) { skipped.push(part); continue; }
+    const amount = Number(words[at]!.replace(/[^\d.,]/g, "").replace(",", "."));
+    const note = words.filter((_, i) => i !== at).join(" ").replace(/^(on|for)\s+/i, "").trim();
+    if (!(amount > 0)) { skipped.push(part); continue; }
+    items.push({ amount, note, spent_on: day, ...guessCategory(note) });
+  }
+  return { day, items, skipped };
+}
+
+// ---------- listing + summary ----------
+
 export async function listExpenses(range: { from?: string; to?: string; category?: string } = {}) {
   const t = today();
   const from = range.from || t.slice(0, 8) + "01";
   const to = range.to || t;
+  if (to >= t.slice(0, 8) + "01") await applyRecurring();
   let q = portfolioDb()
     .from("expenses")
     .select("*")
@@ -243,14 +398,48 @@ export async function listExpenses(range: { from?: string; to?: string; category
   const rows = (data ?? []).map(toExpense);
 
   // Totals per currency (almost always just THB).
-  const round = (n: number) => Math.round(n * 100) / 100;
-  const totals: Record<string, { total: number; needs: number; wants: number; byCategory: Record<string, number> }> = {};
+  const totals: Record<string, { total: number; needs: number; wants: number; everyday: number; byCategory: Record<string, number> }> = {};
   for (const r of rows) {
-    const t2 = (totals[r.currency] ||= { total: 0, needs: 0, wants: 0, byCategory: {} });
-    t2.total = round(t2.total + r.amount);
-    if (r.need) t2.needs = round(t2.needs + r.amount);
-    else t2.wants = round(t2.wants + r.amount);
-    t2.byCategory[r.category] = round((t2.byCategory[r.category] ?? 0) + r.amount);
+    const t2 = (totals[r.currency] ||= { total: 0, needs: 0, wants: 0, everyday: 0, byCategory: {} });
+    t2.total = round2(t2.total + r.amount);
+    if (r.need) t2.needs = round2(t2.needs + r.amount);
+    else t2.wants = round2(t2.wants + r.amount);
+    if (!OUTSIDE_BUDGET.includes(r.category)) t2.everyday = round2(t2.everyday + r.amount);
+    t2.byCategory[r.category] = round2((t2.byCategory[r.category] ?? 0) + r.amount);
   }
-  return { from, to, count: rows.length, totals, expenses: rows };
+
+  // Baht per day, every day in the range (empty days are 0), with and without transfers/loans.
+  const daily: { day: string; everyday: number; all: number }[] = [];
+  const end = to < t ? to : t;
+  for (let d = from; d <= end; d = addDays(d, 1)) daily.push({ day: d, everyday: 0, all: 0 });
+  const idx = new Map(daily.map((d, i) => [d.day, i]));
+  for (const r of rows) {
+    if (r.currency !== "THB") continue;
+    const i = idx.get(r.spent_on);
+    if (i === undefined) continue;
+    daily[i]!.all = round2(daily[i]!.all + r.amount);
+    if (!OUTSIDE_BUDGET.includes(r.category)) daily[i]!.everyday = round2(daily[i]!.everyday + r.amount);
+  }
+
+  // Budget for the month the range sits in.
+  const settings = await getSpendingSettings();
+  let budget = null as null | { monthly: number; spent: number; left: number; daysLeft: number; perDayLeft: number | null };
+  if (settings.monthlyBudget) {
+    const spent = totals.THB?.everyday ?? 0;
+    const month = from.slice(0, 7);
+    const [y, mo] = month.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(y!, mo!, 0)).getUTCDate();
+    const daysLeft = month === t.slice(0, 7) ? lastDay - Number(t.slice(8, 10)) + 1 : 0;
+    const left = round2(settings.monthlyBudget - spent);
+    budget = { monthly: settings.monthlyBudget, spent, left, daysLeft, perDayLeft: daysLeft ? Math.max(0, Math.floor(left / daysLeft)) : null };
+  }
+
+  // Things worth a second look: big entries without a clear note, and big days.
+  const vague = /^(shop qr|qr payment|(e-?wallet|truemoney|wallet) top-up|online(\/app)? payment.*|promptpay.*)$|unknown|\bidk\b/i;
+  const toCheck = {
+    items: rows.filter((r) => r.amount >= settings.bigItem && !OUTSIDE_BUDGET.includes(r.category) && (vague.test(r.note) || !r.note)),
+    days: daily.filter((d) => d.everyday >= settings.bigDay).map((d) => ({ day: d.day, amount: d.everyday })),
+  };
+
+  return { from, to, count: rows.length, totals, daily, budget, settings, toCheck, outsideBudget: OUTSIDE_BUDGET, expenses: rows };
 }
