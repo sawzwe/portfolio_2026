@@ -4,10 +4,9 @@
     <template v-if="!isAdmin">
       <TheLoader />
       <SiteNav />
-      <BackButton />
-      <SiteFooter />
     </template>
     <NuxtPage />
+    <SiteFooter v-if="!isAdmin" />
   </div>
 </template>
 

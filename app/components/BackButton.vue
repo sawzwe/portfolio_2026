@@ -1,16 +1,14 @@
-<!-- components/BackButton.vue -->
+<!-- components/BackButton.vue — the round back button at the left of the top bar (SiteNav). -->
 <template>
-  <div class="fixed top-[30px] left-[44px] z-50">
-    <NuxtLink
-      v-if="target"
-      :to="target"
-      aria-label="Back"
-      class="flex items-center justify-center w-[46px] h-[46px] rounded-full text-[16px] transition-transform duration-200 hover:scale-110"
-      style="background: #111; color: #fff"
-    >
-      ‹
-    </NuxtLink>
-  </div>
+  <NuxtLink
+    v-if="target"
+    :to="target"
+    aria-label="Back"
+    class="back flex items-center justify-center rounded-full transition-transform duration-200 hover:scale-110"
+  >
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+      stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+  </NuxtLink>
 </template>
 
 <script setup lang="ts">
@@ -29,7 +27,17 @@ const target = computed<string | null>(() => {
 </script>
 
 <style scoped>
-a:hover {
+.back {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  background: #111;
   color: #fff;
+}
+@media (max-width: 760px) {
+  .back {
+    width: 40px;
+    height: 40px;
+  }
 }
 </style>

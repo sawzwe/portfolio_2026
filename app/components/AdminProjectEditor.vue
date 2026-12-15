@@ -121,8 +121,21 @@
           <textarea v-model="local.desc" rows="3"></textarea>
         </label>
         <label class="admin-field" style="grid-column: 1 / -1">
-          <span>Highlights (one per line)</span>
+          <span>The problem it solves (one sentence)</span>
+          <input v-model="local.problem" type="text" maxlength="240" />
+        </label>
+        <label class="admin-field" style="grid-column: 1 / -1">
+          <span>Features, one per line ("Title: what it does" bolds the title)</span>
           <textarea v-model="pointsStr" rows="4"></textarea>
+        </label>
+        <label class="admin-field" style="grid-column: 1 / -1">
+          <span>Video link (YouTube, Vimeo or .mp4)</span>
+          <input v-model="videoStr" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+          <small v-if="videoStr && !videoOk" style="color: #b00020">Can't play this link. Use a YouTube, Vimeo or .mp4 link.</small>
+        </label>
+        <label class="admin-field" style="grid-column: 1 / -1">
+          <span>Links, one per line: Label | https://…</span>
+          <textarea v-model="linksText" rows="3" @change="applyLinks" placeholder="Live app | https://...&#10;Code | https://github.com/..."></textarea>
         </label>
       </div>
 
@@ -186,6 +199,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from "vue";
 import type { Project } from "~/types/site";
+import { toEmbed } from "~/utils/embed";
 
 const props = defineProps<{ project: Project }>();
 const emit = defineEmits<{
@@ -223,7 +237,28 @@ const pointsStr = computed({
       .filter(Boolean)),
 });
 
+const videoStr = computed({
+  get: () => local.videoUrl ?? "",
+  set: (v: string) => (local.videoUrl = v.trim() || null),
+});
+const videoOk = computed(() => !!toEmbed(local.videoUrl));
+
+// Edited as plain text and parsed when the box loses focus, so half-typed lines aren't dropped.
+const linksToText = (links: Project["links"]) => (links ?? []).map((l) => `${l.label} | ${l.url}`).join("\n");
+const linksText = ref(linksToText(local.links));
+watch(() => props.project.links, (l) => (linksText.value = linksToText(l)));
+function applyLinks() {
+  local.links = linksText.value
+    .split("\n")
+    .map((line) => {
+      const [label, ...rest] = line.split("|");
+      return { label: (label ?? "").trim(), url: rest.join("|").trim() };
+    })
+    .filter((l) => l.label && /^https?:\/\//.test(l.url));
+}
+
 function normalized(): Project {
+  applyLinks();
   return { ...local };
 }
 

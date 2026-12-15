@@ -3,6 +3,7 @@ import { createError } from "h3";
 import { defineMcpTool } from "@nuxtjs/mcp-toolkit/server";
 import type { Project } from "~/types/site";
 import { dbGetProject, dbSaveProject } from "../../utils/portfolio-db";
+import { toEmbed } from "~/utils/embed";
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -32,12 +33,24 @@ export default defineMcpTool({
     role: z.string().optional().describe('Your role, e.g. "Product Engineer".'),
     stack: z.string().optional().describe('Tech stack, separated by " · ".'),
     desc: z.string().optional().describe("One or two sentence summary of what it is and what you did."),
+    problem: z.string().max(240).optional().describe("One sentence: the problem it solves. Shown above the features."),
     points: z
       .array(z.string())
       .optional()
-      .describe("Bullet points: concrete things you built or decided. Plain English, no hype."),
+      .describe('Features, one line each. Start with a short title and a colon to bold it, e.g. "Calibration: managers sign off across teams." Plain English, no hype.'),
     heroImage: z.string().url().nullable().optional().describe("Public URL of the main image, or null to remove it."),
-    detailImages: z.array(z.string().url()).optional().describe("Public URLs of extra screenshots, in order."),
+    detailImages: z.array(z.string().url()).optional().describe("Public URLs of extra screenshots, in order (all are shown)."),
+    videoUrl: z
+      .string()
+      .url()
+      .nullable()
+      .optional()
+      .describe("YouTube (unlisted works), Vimeo or direct .mp4 link, played on the project page. null removes it."),
+    links: z
+      .array(z.object({ label: z.string().min(1).max(40), url: z.string().url() }))
+      .max(6)
+      .optional()
+      .describe('Buttons on the project page, e.g. [{"label":"Live app","url":"https://..."},{"label":"Code","url":"https://github.com/..."}]. Replaces the list.'),
     sortOrder: z.number().int().optional().describe("Lower numbers show first."),
     tint: z.string().optional().describe('Card background colour behind the image, e.g. "#eef0ea".'),
     ph: z.string().optional().describe("Placeholder caption shown when there is no image."),
@@ -46,6 +59,9 @@ export default defineMcpTool({
     off: z.number().int().min(-80).max(80).optional().describe("Vertical offset in px for the staggered gallery."),
   },
   handler: async (input) => {
+    if (input.videoUrl && !toEmbed(input.videoUrl)) {
+      throw createError({ statusCode: 400, message: "videoUrl must be a YouTube, Vimeo or direct .mp4/.webm/.mov link." });
+    }
     const existing = await dbGetProject(input.id);
     if (!existing && !input.title) {
       throw createError({ statusCode: 400, message: "title is required when creating a new project." });
@@ -68,9 +84,12 @@ export default defineMcpTool({
       h: 320,
       off: 0,
       desc: "",
+      problem: "",
       points: [],
       heroImage: null,
       detailImages: [],
+      videoUrl: null,
+      links: [],
       sortOrder: 0,
     };
     const saved = await dbSaveProject({ ...base, ...defined });
