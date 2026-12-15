@@ -19,6 +19,7 @@ export default defineMcpTool({
       sortOrder: p.sortOrder,
       hasHeroImage: !!p.heroImage,
       detailImageCount: p.detailImages?.length ?? 0,
+      hasVideo: !!p.videoUrl,
       url: `/projects/${p.id}`,
     }));
   },

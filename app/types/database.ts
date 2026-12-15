@@ -1,4 +1,4 @@
-import type { Project, TimelineEntry, SiteData, ProjectGroup } from "./site";
+import type { Project, ProjectLink, TimelineEntry, SiteData, ProjectGroup } from "./site";
 
 // ---- Raw row shapes returned by Supabase ----
 export interface ProjectRow {
@@ -15,9 +15,12 @@ export interface ProjectRow {
   h: number;
   off: number;
   descr: string;
+  problem?: string | null;
   points: string[];
   hero_image: string | null;
   detail_images: string[];
+  video_url?: string | null;
+  links?: ProjectLink[] | null;
   sort_order: number;
   created_at?: string;
   updated_at?: string;
@@ -63,9 +66,12 @@ export function rowToProject(r: ProjectRow): Project {
     h: r.h,
     off: r.off,
     desc: r.descr,
+    problem: r.problem ?? "",
     points: r.points ?? [],
     heroImage: r.hero_image,
     detailImages: r.detail_images ?? [],
+    videoUrl: r.video_url ?? null,
+    links: Array.isArray(r.links) ? r.links : [],
     sortOrder: r.sort_order,
   };
 }
@@ -111,9 +117,12 @@ export function projectToRow(p: Project): ProjectRow {
     h: p.h,
     off: p.off,
     descr: p.desc,
+    problem: (p.problem ?? "").trim(),
     points: p.points,
     hero_image: p.heroImage ?? null,
     detail_images: p.detailImages ?? [],
+    video_url: p.videoUrl ?? null,
+    links: (p.links ?? []).filter((l) => l.label.trim() && l.url.trim()),
     sort_order: p.sortOrder ?? 0,
   };
 }

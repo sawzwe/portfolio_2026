@@ -18,10 +18,21 @@ export interface Project {
   /** vertical offset in px for the staggered gallery */
   off: number;
   desc: string;
+  /** One sentence: the problem the project solves. */
+  problem?: string;
   points: string[];
   heroImage?: string | null;
   detailImages?: string[];
+  /** YouTube, Vimeo or direct .mp4 link, shown as a player on the project page. */
+  videoUrl?: string | null;
+  /** Links shown on the project page, e.g. live app, code. */
+  links?: ProjectLink[];
   sortOrder?: number;
+}
+
+export interface ProjectLink {
+  label: string;
+  url: string;
 }
 
 /**
