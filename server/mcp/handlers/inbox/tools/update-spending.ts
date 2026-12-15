@@ -5,7 +5,7 @@ import { EXPENSE_CATEGORIES, updateExpense } from "../../../../utils/life-db";
 export default defineMcpTool({
   name: "update_spending",
   title: "Fix a spending entry",
-  description: "Correct one spending entry (from list_spending). Only the fields you pass change.",
+  description: "Correct one spending entry (from list_spending), e.g. after Saw says what a vague bank entry was. Only the fields you pass change.",
   annotations: { destructiveHint: false, idempotentHint: true },
   inputSchema: {
     id: z.string().uuid(),
