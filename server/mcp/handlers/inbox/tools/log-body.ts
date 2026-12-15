@@ -25,12 +25,20 @@ export default defineMcpTool({
     armCm: n(10, 100, "cm, flexed upper arm"),
     thighCm: n(10, 150, "cm"),
     neckCm: n(10, 100, "cm"),
+    shoulderCm: n(20, 80, "cm, across the back from one shoulder bone to the other"),
+    sleeveCm: n(30, 100, "cm, shoulder bone to wrist, arm slightly bent"),
+    forearmCm: n(10, 60, "cm, widest part"),
+    wristCm: n(8, 40, "cm"),
+    inseamCm: n(40, 120, "cm, crotch to floor"),
+    outseamCm: n(60, 140, "cm, top of hip to floor"),
     note: z.string().max(500).optional(),
   },
   handler: async (a) => {
     const saved = await saveLog(a.date || today(), {
       weight_kg: a.weightKg, body_fat_pct: a.bodyFatPct, waist_cm: a.waistCm, chest_cm: a.chestCm,
-      hips_cm: a.hipsCm, arm_cm: a.armCm, thigh_cm: a.thighCm, neck_cm: a.neckCm, note: a.note,
+      hips_cm: a.hipsCm, arm_cm: a.armCm, thigh_cm: a.thighCm, neck_cm: a.neckCm,
+      shoulder_cm: a.shoulderCm, sleeve_cm: a.sleeveCm, forearm_cm: a.forearmCm, wrist_cm: a.wristCm,
+      inseam_cm: a.inseamCm, outseam_cm: a.outseamCm, note: a.note,
     });
     const summary = summarize(await listLogs());
     return { saved, summary, bmi: bmi(summary.weight_kg?.latest, await getHeight()) };

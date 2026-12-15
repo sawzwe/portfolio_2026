@@ -1,13 +1,14 @@
-<!-- pages/admin/life.vue — Saw's private life log: habits, spending and growth (body).
+<!-- pages/admin/life.vue — Saw's private life log: habits, spending, growth (body) and closet.
      Behind the admin sign-in (supabase redirect) and the admin email check on
      every API call. Uses the shared admin navigation (AdminShell). -->
 <template>
-  <AdminShell :active="tab === 'spending' ? 'Spending' : tab === 'growth' ? 'Growth' : 'Habits'" :kicker="dateLabel" narrow>
+  <AdminShell :active="ACTIVE[tab]" :kicker="dateLabel" narrow>
     <p v-if="banner" class="banner ok">{{ banner }}</p>
     <p v-if="errorMsg" class="banner err" @click="errorMsg = ''">{{ errorMsg }}</p>
     <LifeHabits v-if="tab === 'habits'" @error="fail" />
     <LifeSpending v-else-if="tab === 'spending'" @error="fail" @message="flash" />
-    <LifeGrowth v-else @error="fail" @message="flash" />
+    <LifeGrowth v-else-if="tab === 'growth'" @error="fail" @message="flash" />
+    <LifeCloset v-else @error="fail" @message="flash" />
   </AdminShell>
 </template>
 
@@ -18,7 +19,8 @@ definePageMeta({ layout: false });
 useHead({ title: "Life" });
 
 const route = useRoute();
-const tab = computed(() => (["spending", "growth"].includes(String(route.query.tab)) ? String(route.query.tab) : "habits"));
+const ACTIVE: Record<string, string> = { habits: "Habits", spending: "Spending", growth: "Growth", closet: "Closet" };
+const tab = computed(() => (Object.hasOwn(ACTIVE, String(route.query.tab)) ? String(route.query.tab) : "habits"));
 
 const dateLabel = computed(() =>
   new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Bangkok" }),

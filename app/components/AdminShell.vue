@@ -108,6 +108,7 @@ const SECTIONS = [
       { key: "Habits", label: "Habits", icon: "circle-check", to: { path: "/admin/life", query: {} } },
       { key: "Spending", label: "Spending", icon: "wallet", to: { path: "/admin/life", query: { tab: "spending" } } },
       { key: "Growth", label: "Growth", icon: "trending-up", to: { path: "/admin/life", query: { tab: "growth" } } },
+      { key: "Closet", label: "Closet", icon: "shirt", to: { path: "/admin/life", query: { tab: "closet" } } },
     ],
   },
   {

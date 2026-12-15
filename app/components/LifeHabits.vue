@@ -110,7 +110,18 @@
                   @click="pickerFor = pickerFor === h.id ? null : h.id">
                   <UiIcon :name="h.icon || 'check'" :size="17" />
                 </button>
-                <span class="mname">{{ h.name }}<span class="muted"> · {{ h.target_per_day }}× a day</span></span>
+                <form v-if="renaming === h.id" class="rename" @submit.prevent="rename(h)">
+                  <input v-model="newName" class="in" maxlength="60" :aria-label="`New name for ${h.name}`" />
+                  <button class="link save" type="submit">Save</button>
+                </form>
+                <button v-else type="button" class="mname" :aria-label="`Rename ${h.name}`" @click="startRename(h)">
+                  {{ h.name }}<UiIcon name="pencil" :size="13" class="pen" />
+                </button>
+                <div class="step" role="group" :aria-label="`Times a day for ${h.name}`">
+                  <button type="button" :disabled="h.target_per_day <= 1" :aria-label="`Fewer times a day for ${h.name}`" @click="setTarget(h, h.target_per_day - 1)">−</button>
+                  <span>{{ h.target_per_day }}× a day</span>
+                  <button type="button" :disabled="h.target_per_day >= 10" :aria-label="`More times a day for ${h.name}`" @click="setTarget(h, h.target_per_day + 1)">+</button>
+                </div>
                 <button type="button" class="link" @click="archive(h)">Archive</button>
               </div>
               <div v-if="pickerFor === h.id" class="picker" role="listbox" :aria-label="`Icon for ${h.name}`">
@@ -251,6 +262,34 @@ async function setIcon(h: Habit, icon: string) {
   }
 }
 
+const renaming = ref<string | null>(null);
+const newName = ref("");
+function startRename(h: Habit) {
+  renaming.value = h.id;
+  newName.value = h.name;
+}
+async function rename(h: Habit) {
+  const name = newName.value.trim();
+  renaming.value = null;
+  if (!name || name === h.name) return;
+  try {
+    await $fetch("/api/admin/life/habits", { method: "POST", body: { id: h.id, name } });
+    h.name = name;
+  } catch (e) {
+    emit("error", errText(e));
+  }
+}
+// Changing times a day applies from today; past days that were done stay done.
+async function setTarget(h: Habit, n: number) {
+  if (n < 1 || n > 10) return;
+  try {
+    await $fetch("/api/admin/life/habits", { method: "POST", body: { id: h.id, targetPerDay: n } });
+    await load();
+  } catch (e) {
+    emit("error", errText(e));
+  }
+}
+
 async function archive(h: Habit) {
   if (!confirm(`Archive "${h.name}"? Its history is kept.`)) return;
   try {
@@ -342,6 +381,15 @@ onMounted(load);
 .picker button.on { background: #111; color: #fff; }
 .manage { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .mrow { display: flex; align-items: center; gap: 10px; font-size: 14px; color: #111; }
-.mname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px;
+  border: 0; background: none; padding: 0; font-size: 14px; color: #111; text-align: left; cursor: pointer; }
+.mname .pen { color: #b3b3af; flex: none; }
+.rename { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: center; }
+.rename .in { flex: 1; min-width: 0; padding: 6px 10px; font-size: 16px; }
+.link.save { color: #111; font-weight: 700; }
+.step { display: inline-flex; align-items: center; border: 1px solid #d9d9d5; border-radius: 99px; background: #fff; flex: none; }
+.step button { width: 30px; height: 30px; border: 0; background: none; font-size: 17px; cursor: pointer; color: #111; border-radius: 50%; }
+.step button:disabled { color: #c8c8c4; cursor: default; }
+.step span { font-size: 12px; color: #3c3c3a; min-width: 62px; text-align: center; }
 .link { border: 0; background: none; color: #b00020; cursor: pointer; font-size: 13px; padding: 0; }
 </style>
