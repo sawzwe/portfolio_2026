@@ -106,6 +106,15 @@
                 <div class="unit-in"><input v-model="form.values[m.key]" class="in" inputmode="decimal" /><em>{{ m.unit }}</em></div>
               </label>
             </div>
+            <details class="how-list">
+              <summary>How to measure</summary>
+              <p class="muted small">Stand relaxed in thin clothes and have someone else hold the tape. Snug, not tight. Take each one twice.</p>
+              <dl>
+                <template v-for="m in METRIC_LIST.filter((x) => BODY_HOW[x.key])" :key="m.key">
+                  <dt>{{ m.label }}</dt><dd>{{ BODY_HOW[m.key] }}</dd>
+                </template>
+              </dl>
+            </details>
           </details>
           <input v-model="form.note" class="in" maxlength="500" placeholder="Note (optional)" aria-label="Note" />
           <button class="btn full" type="submit">Save</button>
@@ -159,6 +168,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { BODY_HOW } from "#shared/closet";
 
 const METRIC_LIST = [
   { key: "weight_kg", label: "Weight", unit: "kg" },
@@ -168,6 +178,12 @@ const METRIC_LIST = [
   { key: "arm_cm", label: "Arm", unit: "cm" },
   { key: "thigh_cm", label: "Thigh", unit: "cm" },
   { key: "neck_cm", label: "Neck", unit: "cm" },
+  { key: "shoulder_cm", label: "Shoulder", unit: "cm" },
+  { key: "sleeve_cm", label: "Sleeve", unit: "cm" },
+  { key: "forearm_cm", label: "Forearm", unit: "cm" },
+  { key: "wrist_cm", label: "Wrist", unit: "cm" },
+  { key: "inseam_cm", label: "Inseam", unit: "cm" },
+  { key: "outseam_cm", label: "Outseam", unit: "cm" },
   { key: "body_fat_pct", label: "Body fat", unit: "%" },
 ] as const;
 type MetricKey = (typeof METRIC_LIST)[number]["key"];
@@ -390,6 +406,11 @@ onBeforeUnmount(() => mq?.removeEventListener("change", onMq));
 
 .metrics { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
 .metrics::-webkit-scrollbar { display: none; }
+.how-list { margin-top: 12px; font-size: 13px; }
+.how-list summary { cursor: pointer; color: #6f6f6f; }
+.how-list dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 8px 0 0; }
+.how-list dt { font-weight: 700; color: #111; font-size: 12px; }
+.how-list dd { margin: 0; color: #3c3c3a; font-size: 12px; line-height: 1.45; }
 @media (min-width: 1000px) { .metrics { flex-wrap: wrap; } }
 .metrics button { flex: none; border: 1px solid #d9d9d5; background: #fff; color: #3c3c3a; border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
 .metrics button.empty { color: #b3b3af; }

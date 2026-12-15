@@ -93,6 +93,13 @@ export async function saveHabit(input: {
     if (!input.id) delete patch.name;
     const { data, error } = await db.from("habits").update(patch).eq("id", existing.id).select("*").single();
     if (error) fail("Could not update habit", error);
+    // Raising the times per day applies from today: past days that were done stay done.
+    const before = existing.target_per_day, after = input.target_per_day;
+    if (after !== undefined && after > before) {
+      const { error: e2 } = await db.from("habit_logs").update({ count: after, updated_at: new Date().toISOString() })
+        .eq("habit_id", existing.id).lt("day", today()).gte("count", before);
+      if (e2) fail("Could not keep past days done", e2);
+    }
     return { action: "updated" as const, habit: data as Habit };
   }
   if (!input.name?.trim()) throw createError({ statusCode: 400, message: "A new habit needs a name." });

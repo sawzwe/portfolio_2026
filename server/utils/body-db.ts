@@ -22,6 +22,12 @@ export const METRICS = {
   arm_cm: { label: "Arm", unit: "cm", min: 10, max: 100 },
   thigh_cm: { label: "Thigh", unit: "cm", min: 10, max: 150 },
   neck_cm: { label: "Neck", unit: "cm", min: 10, max: 100 },
+  shoulder_cm: { label: "Shoulder", unit: "cm", min: 20, max: 80 },
+  sleeve_cm: { label: "Sleeve", unit: "cm", min: 30, max: 100 },
+  forearm_cm: { label: "Forearm", unit: "cm", min: 10, max: 60 },
+  wrist_cm: { label: "Wrist", unit: "cm", min: 8, max: 40 },
+  inseam_cm: { label: "Inseam", unit: "cm", min: 40, max: 120 },
+  outseam_cm: { label: "Outseam", unit: "cm", min: 60, max: 140 },
 } as const;
 export type Metric = keyof typeof METRICS;
 export const METRIC_KEYS = Object.keys(METRICS) as Metric[];
