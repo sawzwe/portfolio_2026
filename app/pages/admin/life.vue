@@ -1,4 +1,4 @@
-<!-- pages/admin/life.vue — Saw's private life log: habits, spending, growth (body) and closet.
+<!-- pages/admin/life.vue — Saw's private life log: habits, spending, growth (body), workout plans and closet.
      Behind the admin sign-in (supabase redirect) and the admin email check on
      every API call. Uses the shared admin navigation (AdminShell). -->
 <template>
@@ -8,6 +8,7 @@
     <LifeHabits v-if="tab === 'habits'" @error="fail" />
     <LifeSpending v-else-if="tab === 'spending'" @error="fail" @message="flash" />
     <LifeGrowth v-else-if="tab === 'growth'" @error="fail" @message="flash" />
+    <LifeWorkout v-else-if="tab === 'workout'" @error="fail" @message="flash" />
     <LifeCloset v-else @error="fail" @message="flash" />
   </AdminShell>
 </template>
@@ -19,7 +20,7 @@ definePageMeta({ layout: false });
 useHead({ title: "Life" });
 
 const route = useRoute();
-const ACTIVE: Record<string, string> = { habits: "Habits", spending: "Spending", growth: "Growth", closet: "Closet" };
+const ACTIVE: Record<string, string> = { habits: "Habits", spending: "Spending", growth: "Growth", workout: "Workout", closet: "Closet" };
 const tab = computed(() => (Object.hasOwn(ACTIVE, String(route.query.tab)) ? String(route.query.tab) : "habits"));
 
 const dateLabel = computed(() =>
