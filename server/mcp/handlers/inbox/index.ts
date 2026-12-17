@@ -6,7 +6,7 @@ import { defineMcpHandler } from "@nuxtjs/mcp-toolkit/server";
 
 export default defineMcpHandler({
   version: "1.0.0",
-  description: "Saw's private tools: read-only Gmail across connected inboxes, a job application tracker, daily habits with streaks, a spending log, a weight/measurements log, and a closet of his clothes with sizes and measurements.",
+  description: "Saw's private tools: read-only Gmail across connected inboxes, a job application tracker, daily habits with streaks, a spending log, a weight/measurements log, a closet of his clothes with sizes and measurements, and his workout plans.",
   instructions: [
     "Read-only access to Saw's connected Gmail inboxes, and a job application tracker stored in his portfolio database.",
     "To sync the tracker: call list_inboxes, then search_email across all inboxes for job emails",
@@ -26,5 +26,7 @@ export default defineMcpHandler({
     "Growth: when Saw gives his weight or a body measurement, call log_body (kg and cm); use list_body for history and trends.",
     "Closet: list_closet answers what size, price or return date a piece has; save_closet_item adds or changes one (confirm before adding);",
     "compare_size compares a shop's size chart with his favorite pieces and his body before he buys.",
+    "Workout: list_workout_plans shows his plans and recent sessions; search_exercises finds exercises (he trains at home, bodyweight);",
+    "save_workout_plan creates or changes a plan (confirm before creating one or replacing its exercises). Plans are his own: don't make one unless he asks.",
   ].join(" "),
 });
