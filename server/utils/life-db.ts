@@ -448,5 +448,89 @@ export async function listExpenses(range: { from?: string; to?: string; category
     days: daily.filter((d) => d.everyday >= settings.bigDay).map((d) => ({ day: d.day, amount: d.everyday })),
   };
 
-  return { from, to, count: rows.length, totals, daily, budget, settings, toCheck, outsideBudget: OUTSIDE_BUDGET, expenses: rows };
+  const overview = spendingOverview({ from, rows, daily, monthlyBudget: settings.monthlyBudget });
+  return { from, to, count: rows.length, overview, totals, daily, budget, settings, toCheck, outsideBudget: OUTSIDE_BUDGET, expenses: rows };
+}
+
+/**
+ * The plain answer to "how much am I spending, and how much am I not": everyday spending
+ * (needs/wants and categories without business, money abroad, loans and family), its pace,
+ * where the month ends at that pace, what's left of the budget, and the other money that
+ * went out but isn't spending, kept apart so it never inflates the spending numbers. THB only.
+ */
+export function spendingOverview(input: {
+  from: string;
+  rows: Expense[];
+  daily: { day: string; everyday: number; all: number }[];
+  monthlyBudget: number | null;
+}) {
+  const t = today();
+  const month = input.from.slice(0, 7);
+  const [y, mo] = month.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y!, mo!, 0)).getUTCDate();
+  const isCurrent = month === t.slice(0, 7);
+  const thb = input.rows.filter((r) => r.currency === "THB");
+  const everydayRows = thb.filter((r) => !OUTSIDE_BUDGET.includes(r.category));
+  const outsideRows = thb.filter((r) => OUTSIDE_BUDGET.includes(r.category));
+  const sum = (xs: { amount: number }[]) => round2(xs.reduce((n, r) => n + r.amount, 0));
+  const byCat = (xs: Expense[]) => {
+    const m: Record<string, number> = {};
+    for (const r of xs) m[r.category] = round2((m[r.category] ?? 0) + r.amount);
+    return Object.entries(m).map(([category, amount]) => ({ category, amount })).sort((a, b) => b.amount - a.amount);
+  };
+
+  // Days that count: every day before today, plus today once something is logged (so an
+  // unfinished today doesn't show as a no-spend day or pull the average down).
+  const days = input.daily.filter((d) => d.day.startsWith(month) && (d.day < t || d.everyday > 0));
+  const spent = sum(everydayRows);
+  const daysCounted = days.length;
+  const perDay = daysCounted ? round2(spent / daysCounted) : 0;
+  const last7 = days.slice(-7);
+  const earlier = days.slice(0, -7);
+  const last7Total = round2(last7.reduce((n, d) => n + d.everyday, 0));
+  const last7PerDay = last7.length ? round2(last7Total / last7.length) : 0;
+  const earlierPerDay = earlier.length ? round2(earlier.reduce((n, d) => n + d.everyday, 0) / earlier.length) : null;
+  // Days still to come in this month, today included.
+  const daysLeft = isCurrent ? daysInMonth - Number(t.slice(8, 10)) + 1 : 0;
+  // Ends the month at the last 7 days' pace (past months: what was spent).
+  const projected = round2(spent + last7PerDay * (isCurrent ? daysInMonth - daysCounted : 0));
+
+  let budget = null as null | {
+    monthly: number; left: number; dailyTarget: number; daysUnder: number; daysOver: number;
+    /** Positive: spent less than the budget's pace so far. Negative: ahead of it. */
+    underPaceBy: number; perDayLeft: number | null; projectedLeft: number;
+  };
+  if (input.monthlyBudget) {
+    const dailyTarget = round2(input.monthlyBudget / daysInMonth);
+    const left = round2(input.monthlyBudget - spent);
+    budget = {
+      monthly: input.monthlyBudget,
+      left,
+      dailyTarget,
+      daysUnder: days.filter((d) => d.everyday <= dailyTarget).length,
+      daysOver: days.filter((d) => d.everyday > dailyTarget).length,
+      underPaceBy: round2(dailyTarget * daysCounted - spent),
+      perDayLeft: daysLeft ? Math.max(0, Math.floor(left / daysLeft)) : null,
+      projectedLeft: round2(input.monthlyBudget - projected),
+    };
+  }
+
+  return {
+    month,
+    daysCounted,
+    daysInMonth,
+    spending: {
+      total: spent,
+      perDay,
+      needs: sum(everydayRows.filter((r) => r.need)),
+      wants: sum(everydayRows.filter((r) => !r.need)),
+      byCategory: byCat(everydayRows),
+      noSpendDays: days.filter((d) => d.everyday === 0).length,
+      biggest: [...everydayRows].sort((a, b) => b.amount - a.amount).slice(0, 3)
+        .map((r) => ({ day: r.spent_on, amount: r.amount, category: r.category, note: r.note })),
+    },
+    pace: { last7Total, last7PerDay, earlierPerDay, projected, daysLeft },
+    budget,
+    otherMoneyOut: { total: sum(outsideRows), byCategory: byCat(outsideRows) },
+  };
 }
