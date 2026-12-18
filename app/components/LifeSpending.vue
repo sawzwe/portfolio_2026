@@ -1,11 +1,48 @@
-<!-- components/LifeSpending.vue — spending (private, /admin/life?tab=spending).
-     Budget and what's left, one-line logging ("rice 60, BTS 32"), a chart of the month,
+<!-- components/LifeSpending.vue — money (private, /admin/life?tab=spending).
+     Money left (a running balance checked against the bank), money in and out this month,
+     budget and what's left, one-line logging ("rice 60, BTS 32"), a chart of the month,
      "check these" (big entries with vague notes, big days), totals per category,
      repeat expenses, and every entry by day. Tap an entry to fix its category or note.
      Phone: one column. Desktop: summary and tools left, chart and entries right. -->
 <template>
   <div class="layout">
     <div class="col-a">
+      <!-- Money left: a running balance from the last time Saw checked his banks and wallets -->
+      <section class="panel left-card o1">
+        <div class="h-top">
+          <span class="h-label">Money left</span>
+          <button type="button" class="link-btn" @click="checking = !checking">{{ bal?.lastCheck ? "Check with bank" : "Start counting" }}</button>
+        </div>
+        <form v-if="checking" class="bform" @submit.prevent="saveBalance">
+          <label class="muted small" for="bal-in">What do all your banks and wallets add up to right now?</label>
+          <div class="row">
+            <div class="unit-in grow"><input id="bal-in" v-model="balInput" class="in" inputmode="decimal" placeholder="e.g. 3000" /><em>฿</em></div>
+            <button class="btn" type="submit" :disabled="!validBalance">Save</button>
+          </div>
+          <input v-model="balNote" class="in" maxlength="200" placeholder="Optional: Krungsri 2,100 + KBank 900" aria-label="Note" />
+          <p class="muted small" style="margin: 0">Log today's spends first, so the app's count is up to date.</p>
+        </form>
+        <template v-if="bal?.expected != null">
+          <div class="h-main">
+            <span class="h-big" :class="{ neg: bal.expected < 0 }">{{ baht0(bal.expected) }}</span>
+          </div>
+          <p class="h-sub">
+            Bank said {{ baht0(bal.lastCheck!.amount) }} {{ checkWhen }}<template v-if="bal.sinceCheck && (bal.sinceCheck.moneyIn || bal.sinceCheck.moneyOut)">, then
+            <span v-if="bal.sinceCheck.moneyIn" class="in-c">+{{ baht0(bal.sinceCheck.moneyIn) }} in</span><template v-if="bal.sinceCheck.moneyIn && bal.sinceCheck.moneyOut"> and </template><span v-if="bal.sinceCheck.moneyOut">−{{ baht0(bal.sinceCheck.moneyOut) }} out</span></template>.
+          </p>
+        </template>
+        <p v-else-if="!checking" class="h-sub muted">Tell the app what your banks and wallets add up to once, and it keeps count from there. Check again any time to see if anything's missing.</p>
+        <p v-if="lastResult" class="match" :class="lastResult.ok ? 'good' : 'bad'">
+          <UiIcon :name="lastResult.ok ? 'circle-check' : 'circle-alert'" :size="16" />
+          <span>{{ lastResult.text }}</span>
+        </p>
+        <div class="flow">
+          <div><span>In</span><strong class="in-c">+{{ baht0(ov?.moneyIn.total ?? 0) }}</strong></div>
+          <div><span>Out</span><strong>−{{ baht0(ov?.moneyOut ?? 0) }}</strong></div>
+          <div><span>{{ isThisMonth ? "This month" : monthName }}</span><strong :class="(ov?.net ?? 0) >= 0 ? 'in-c' : 'out-c'">{{ (ov?.net ?? 0) >= 0 ? "+" : "−" }}{{ baht0(Math.abs(ov?.net ?? 0)) }}</strong></div>
+        </div>
+      </section>
+
       <!-- This month: how much went on spending, and how much didn't -->
       <section class="panel hero o1">
         <div class="h-top">
@@ -63,14 +100,21 @@
             <dd>{{ sp.noSpendDays }}</dd>
           </div>
         </dl>
-        <p class="b-note">Spending leaves out business, money sent abroad, loans and family. Those are under "Other money out".</p>
+        <p class="b-note">Spending is everything that left except business costs, which are under "Business". Loans and family count.</p>
       </section>
 
       <!-- One-line logging -->
       <section class="panel o2">
-        <h3><UiIcon name="zap" :size="16" />Quick add</h3>
+        <div class="b-head">
+          <h3><UiIcon name="zap" :size="16" />Quick add</h3>
+          <div class="seg" role="group" aria-label="Money out or in">
+            <button type="button" :class="{ on: kind === 'out' }" :aria-pressed="kind === 'out'" @click="setKind('out')">Spent</button>
+            <button type="button" :class="{ on: kind === 'in' }" :aria-pressed="kind === 'in'" @click="setKind('in')">Got</button>
+          </div>
+        </div>
         <form class="quick" @submit.prevent="quickSave">
-          <input v-model="quick" class="in" maxlength="1000" placeholder="rice 60, BTS 32, grab 120 yesterday" aria-label="What you spent" />
+          <input v-model="quick" class="in" maxlength="1000" :placeholder="kind === 'in' ? 'salary 30000, Ko paid back 500' : 'rice 60, BTS 32, grab 120 yesterday'"
+            :aria-label="kind === 'in' ? 'Money you got' : 'What you spent'" />
           <button class="btn" type="submit" :disabled="!preview.items.length">Add</button>
         </form>
         <div v-if="preview.items.length || preview.skipped.length" class="preview">
@@ -88,15 +132,15 @@
               <span class="cur">฿</span>
               <input v-model="form.amount" class="amt" inputmode="decimal" placeholder="0" aria-label="Amount in baht" />
             </div>
-            <input v-model="form.note" class="in" maxlength="200" placeholder="What was it?" aria-label="Note" />
+            <input v-model="form.note" class="in" maxlength="200" :placeholder="kind === 'in' ? 'Where from?' : 'What was it?'" aria-label="Note" />
             <div class="chips" role="listbox" aria-label="Category">
-              <button v-for="c in CATEGORIES" :key="c" type="button" role="option" :aria-selected="form.category === c"
+              <button v-for="c in kind === 'in' ? INCOME : CATEGORIES" :key="c" type="button" role="option" :aria-selected="form.category === c"
                 class="chip" :class="{ on: form.category === c }" @click="pick(c)">
                 <UiIcon :name="CATEGORY_ICONS[c] ?? 'circle-ellipsis'" :size="15" />{{ c }}
               </button>
             </div>
             <div class="row">
-              <div class="seg" role="tablist" aria-label="Need or want">
+              <div v-if="kind === 'out'" class="seg" role="tablist" aria-label="Need or want">
                 <button type="button" :class="{ on: form.need }" @click="form.need = true">Need</button>
                 <button type="button" :class="{ on: !form.need }" @click="form.need = false">Want</button>
               </div>
@@ -125,8 +169,8 @@
 
       <!-- Money that went out but isn't spending -->
       <section v-if="ov && ov.otherMoneyOut.total" class="panel other o5">
-        <div class="b-head"><h3><UiIcon name="arrow-left-right" :size="16" />Other money out</h3><strong>{{ baht0(ov.otherMoneyOut.total) }}</strong></div>
-        <p class="muted small">Left your account but isn't spending, so it's not in the numbers above.</p>
+        <div class="b-head"><h3><UiIcon name="briefcase" :size="16" />Business</h3><strong>{{ baht0(ov.otherMoneyOut.total) }}</strong></div>
+        <p class="muted small">Business costs left your account too (they're in "Out" and money left) but aren't your personal spending.</p>
         <div class="rows">
           <div v-for="c in ov.otherMoneyOut.byCategory" :key="c.category" class="orow">
             <span class="clabel"><UiIcon :name="CATEGORY_ICONS[c.category] ?? 'circle-ellipsis'" :size="15" />{{ c.category }}</span>
@@ -202,7 +246,8 @@
         <div class="dayhead">
           <span>{{ dayLabel(g.day) }}</span>
           <span class="dh-r">
-            <span v-if="g.other" class="dh-other">+{{ baht0(g.other) }} other</span>
+            <span v-if="g.got" class="dh-in">+{{ baht0(g.got) }} in</span>
+            <span v-if="g.other" class="dh-other">{{ baht0(g.other) }} business</span>
             <span :class="{ 'dh-over': ov?.budget && g.spending > ov.budget.dailyTarget }">{{ baht(g.spending) }}</span>
           </span>
         </div>
@@ -212,21 +257,25 @@
               <span class="cat-ic"><UiIcon :name="CATEGORY_ICONS[e.category] ?? 'circle-ellipsis'" :size="17" /></span>
               <span class="what">
                 <span class="note">{{ e.note || e.category }}</span>
-                <span class="sub">{{ e.category }} · {{ e.need ? "Need" : "Want" }}<template v-if="e.source === 'bank'"> · bank</template><template v-if="e.source === 'recurring'"> · repeat</template></span>
+                <span class="sub">{{ e.category }} · {{ e.kind === "in" ? "Money in" : e.need ? "Need" : "Want" }}<template v-if="e.source === 'bank'"> · bank</template><template v-if="e.source === 'recurring'"> · repeat</template></span>
               </span>
-              <span class="amt-r">{{ e.currency === "THB" ? baht(e.amount) : `${e.amount} ${e.currency}` }}</span>
+              <span class="amt-r" :class="{ 'in-c': e.kind === 'in' }">{{ e.kind === "in" ? "+" : "" }}{{ e.currency === "THB" ? baht(e.amount) : `${e.amount} ${e.currency}` }}</span>
             </button>
             <!-- inline editor -->
             <form v-if="editing?.id === e.id" class="editor" @submit.prevent="saveEdit">
               <input v-model="editing.note" class="in" maxlength="200" placeholder="What was it?" aria-label="Note" />
+              <div class="seg" role="group" aria-label="Money out or in">
+                <button type="button" :class="{ on: editing.kind === 'out' }" @click="switchEditKind('out')">Money out</button>
+                <button type="button" :class="{ on: editing.kind === 'in' }" @click="switchEditKind('in')">Money in</button>
+              </div>
               <div class="chips wrap-chips" role="listbox" aria-label="Category">
-                <button v-for="c in CATEGORIES" :key="c" type="button" role="option" :aria-selected="editing.category === c"
+                <button v-for="c in editing.kind === 'in' ? INCOME : CATEGORIES" :key="c" type="button" role="option" :aria-selected="editing.category === c"
                   class="chip" :class="{ on: editing.category === c }" @click="editing.category = c; editing.need = NEEDS.has(c)">
                   <UiIcon :name="CATEGORY_ICONS[c] ?? 'circle-ellipsis'" :size="14" />{{ c }}
                 </button>
               </div>
               <div class="row">
-                <div class="seg" role="tablist" aria-label="Need or want">
+                <div v-if="editing.kind === 'out'" class="seg" role="tablist" aria-label="Need or want">
                   <button type="button" :class="{ on: editing.need }" @click="editing.need = true">Need</button>
                   <button type="button" :class="{ on: !editing.need }" @click="editing.need = false">Want</button>
                 </div>
@@ -249,10 +298,11 @@ import { CATEGORY_ICONS } from "~/utils/icons";
 
 const CATEGORIES = ["Food", "Groceries", "Transport", "Bills", "Rent", "Health", "Personal care", "Shopping", "Fun",
   "Subscriptions", "Learning", "Gifts", "Travel", "Visa & fees", "Betting", "Loans", "Family", "Business", "Transfers abroad", "Other"] as const;
+const INCOME = ["Salary", "Freelance", "Business income", "Paid back", "Refund", "Gift", "Other income"] as const;
 // Categories that are usually needs; picking one sets the toggle (you can still flip it).
-const NEEDS = new Set(["Food", "Groceries", "Transport", "Bills", "Rent", "Health", "Learning", "Visa & fees"]);
+const NEEDS = new Set(["Food", "Groceries", "Transport", "Bills", "Rent", "Health", "Learning", "Visa & fees", "Loans"]);
 
-interface Expense { id: string; spent_on: string; amount: number; currency: string; category: string; need: boolean; note: string; source: string }
+interface Expense { id: string; kind: "in" | "out"; spent_on: string; amount: number; currency: string; category: string; need: boolean; note: string; source: string }
 interface Totals { total: number; needs: number; wants: number; everyday: number; byCategory: Record<string, number> }
 interface SpendingData {
   totals: Record<string, Totals>; expenses: Expense[];
@@ -262,6 +312,7 @@ interface SpendingData {
   toCheck: { items: Expense[]; days: { day: string; amount: number }[] };
   outsideBudget: string[];
   overview: Overview;
+  balance: Balance;
 }
 interface Overview {
   month: string; daysCounted: number; daysInMonth: number;
@@ -269,6 +320,16 @@ interface Overview {
   pace: { last7Total: number; last7PerDay: number; earlierPerDay: number | null; projected: number; daysLeft: number };
   budget: { monthly: number; left: number; dailyTarget: number; daysUnder: number; daysOver: number; underPaceBy: number; perDayLeft: number | null; projectedLeft: number } | null;
   otherMoneyOut: { total: number; byCategory: { category: string; amount: number }[] };
+  moneyIn: { total: number; byCategory: { category: string; amount: number }[] };
+  moneyOut: number;
+  net: number;
+}
+interface BalanceCheck { id: string; day: string; amount: number; expected: number | null; note: string; created_at: string; gap?: number | null }
+interface Balance {
+  expected: number | null;
+  lastCheck: BalanceCheck | null;
+  sinceCheck: { moneyIn: number; moneyOut: number; entries: number } | null;
+  tolerance: number;
 }
 interface Recurring { id: string; amount: number; category: string; need: boolean; note: string; day_of_month: number }
 
@@ -286,7 +347,12 @@ const preview = ref<{ day: string; items: { amount: number; note: string; catego
 const editBudget = ref(false);
 const budgetInput = ref("");
 const rec = reactive({ note: "", amount: "", day: 1, category: "Bills" as string });
-const editing = ref<{ id: string; note: string; category: string; need: boolean } | null>(null);
+const editing = ref<{ id: string; kind: "in" | "out"; note: string; category: string; need: boolean } | null>(null);
+const kind = ref<"in" | "out">("out");
+const checking = ref(false);
+const balInput = ref("");
+const balNote = ref("");
+const lastResult = ref<{ ok: boolean; text: string } | null>(null);
 
 const rows = computed(() => data.value?.expenses ?? []);
 const outsideBudget = computed(() => data.value?.outsideBudget ?? ["Business", "Transfers abroad", "Loans", "Family"]);
@@ -296,6 +362,14 @@ const validAmount = computed(() => Number(form.amount.replace(/,/g, "")) > 0);
 const t = computed<Totals>(() => data.value?.totals.THB ?? { total: 0, needs: 0, wants: 0, everyday: 0, byCategory: {} });
 const isThisMonth = computed(() => month.value === today.value.slice(0, 7));
 const ov = computed(() => data.value?.overview ?? null);
+const bal = computed(() => data.value?.balance ?? null);
+const validBalance = computed(() => balInput.value.trim() !== "" && Number.isFinite(Number(balInput.value.replace(/,/g, ""))));
+const checkWhen = computed(() => {
+  const c = bal.value?.lastCheck;
+  if (!c) return "";
+  const d = dayLabel(c.day);
+  return d === "Today" || d === "Yesterday" ? d.toLowerCase() : `on ${d}`;
+});
 const sp = computed(() => ov.value?.spending ?? { total: 0, perDay: 0, needs: 0, wants: 0, byCategory: [], noSpendDays: 0 });
 const maxCat = computed(() => Math.max(1, ...sp.value.byCategory.map((c) => c.amount)));
 /** Last 7 days against the days before, when there are enough of both to compare. */
@@ -311,8 +385,9 @@ const groups = computed(() => {
   const thb = (xs: Expense[]) => xs.filter((i) => i.currency === "THB");
   return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([day, items]) => ({
     day, items,
-    spending: thb(items).filter((i) => !outsideBudget.value.includes(i.category)).reduce((s, i) => s + i.amount, 0),
-    other: thb(items).filter((i) => outsideBudget.value.includes(i.category)).reduce((s, i) => s + i.amount, 0),
+    spending: thb(items).filter((i) => i.kind !== "in" && !outsideBudget.value.includes(i.category)).reduce((s, i) => s + i.amount, 0),
+    other: thb(items).filter((i) => i.kind !== "in" && outsideBudget.value.includes(i.category)).reduce((s, i) => s + i.amount, 0),
+    got: thb(items).filter((i) => i.kind === "in").reduce((s, i) => s + i.amount, 0),
   }));
 });
 
@@ -331,7 +406,37 @@ function dayLabel(d: string) {
 }
 function pick(c: string) {
   form.category = c;
-  form.need = NEEDS.has(c);
+  form.need = kind.value === "in" || NEEDS.has(c);
+}
+function setKind(k: "in" | "out") {
+  kind.value = k;
+  form.category = k === "in" ? "Salary" : "Food";
+  form.need = true;
+  quick.value = "";
+}
+function switchEditKind(k: "in" | "out") {
+  if (!editing.value || editing.value.kind === k) return;
+  editing.value.kind = k;
+  editing.value.category = k === "in" ? "Other income" : "Other";
+  editing.value.need = true;
+}
+
+async function saveBalance() {
+  const amount = Number(balInput.value.replace(/,/g, ""));
+  try {
+    const r = await $fetch<{ expected: number | null; gap: number | null; matches: boolean | null; tolerance: number }>(
+      "/api/admin/life/spending/balance", { method: "POST", body: { amount, note: balNote.value.trim() || undefined } });
+    if (r.gap == null) lastResult.value = { ok: true, text: `Counting from ${baht0(amount)}. Check again in a few days to see if anything's missing.` };
+    else if (r.matches) lastResult.value = { ok: true, text: r.gap === 0 ? "Exactly what the app expected." : `Matches. The app was off by ${baht0(Math.abs(r.gap))}, within your ${baht0(r.tolerance)}.` };
+    else if (r.gap < 0) lastResult.value = { ok: false, text: `Your bank has ${baht0(-r.gap)} less than the app expected (${baht0(r.expected!)}). Something went out that isn't logged.` };
+    else lastResult.value = { ok: false, text: `Your bank has ${baht0(r.gap)} more than the app expected (${baht0(r.expected!)}). Money came in that isn't logged, or a spend was logged twice.` };
+    checking.value = false;
+    balInput.value = "";
+    balNote.value = "";
+    await load();
+  } catch (e) {
+    emit("error", errText(e));
+  }
 }
 function shift(n: number) {
   const [y, m] = month.value.split("-").map(Number);
@@ -364,14 +469,14 @@ watch(quick, (v) => {
   if (!v.trim()) { preview.value = { day: "", items: [], skipped: [] }; return; }
   timer = setTimeout(async () => {
     try {
-      preview.value = await $fetch("/api/admin/life/spending/quick", { method: "POST", body: { text: v, date: today.value, preview: true } });
+      preview.value = await $fetch("/api/admin/life/spending/quick", { method: "POST", body: { text: v, date: today.value, preview: true, kind: kind.value } });
     } catch { /* show nothing while typing */ }
   }, 250);
 });
 async function quickSave() {
   if (!quick.value.trim()) return;
   try {
-    const r = await $fetch<{ saved: Expense[]; skipped: string[] }>("/api/admin/life/spending/quick", { method: "POST", body: { text: quick.value, date: today.value } });
+    const r = await $fetch<{ saved: Expense[]; skipped: string[] }>("/api/admin/life/spending/quick", { method: "POST", body: { text: quick.value, date: today.value, kind: kind.value } });
     emit("message", `Added ${r.saved.length} entr${r.saved.length === 1 ? "y" : "ies"} · ${baht(r.saved.reduce((s, e) => s + e.amount, 0))}`);
     quick.value = "";
     preview.value = { day: "", items: [], skipped: [] };
@@ -387,7 +492,7 @@ async function save() {
   try {
     await $fetch("/api/admin/life/spending", {
       method: "POST",
-      body: { amount, note: form.note.trim(), category: form.category, need: form.need, date: form.date || today.value },
+      body: { kind: kind.value, amount, note: form.note.trim(), category: form.category, need: form.need, date: form.date || today.value },
     });
     emit("message", `Saved ${baht(amount)}${form.note.trim() ? " · " + form.note.trim() : ""}.`);
     form.amount = "";
@@ -434,7 +539,7 @@ async function stopRecurring(r: Recurring) {
 }
 
 function openEdit(e: Expense) {
-  editing.value = editing.value?.id === e.id ? null : { id: e.id, note: e.note, category: e.category, need: e.need };
+  editing.value = editing.value?.id === e.id ? null : { id: e.id, kind: e.kind ?? "out", note: e.note, category: e.category, need: e.need };
   if (editing.value) setTimeout(() => document.getElementById(`day-${e.spent_on}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
 }
 function jumpTo(day: string) {
@@ -472,6 +577,20 @@ onMounted(load);
 </script>
 
 <style scoped>
+.left-card { padding: 18px; }
+.h-big.neg { color: #b00020; }
+.in-c { color: #1a7f37; }
+.out-c { color: #b00020; }
+.match { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; }
+.match.good { background: #eef7f0; color: #145c2a; }
+.match.bad { background: #fdf0f0; color: #8a1020; }
+.match :deep(svg) { flex: none; margin-top: 1px; }
+.flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #ececE8; }
+.flow div { display: grid; gap: 2px; min-width: 0; }
+.flow span { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8a8a; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.bform { display: grid; gap: 8px; margin-top: 10px; }
+.dh-in { font-size: 12px; color: #1a7f37; font-weight: 600; }
 .hero { padding: 18px; }
 .h-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .h-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #6f6f6f; font-weight: 700; }

@@ -3,13 +3,18 @@
 // measured across one side (armpit to armpit), so the full way round is double.
 
 export const CLOSET_CATEGORIES = [
-  "T-shirt", "Shirt", "Knit", "Hoodie", "Jacket", "Blazer", "Vest",
-  "Trousers", "Jeans", "Shorts", "Shoes", "Accessory",
+  "T-shirt", "Tank top", "Shirt", "Knit", "Hoodie", "Jacket", "Blazer", "Vest",
+  "Trousers", "Jeans", "Shorts", "Shoes", "Boots", "Accessory", "Other",
 ] as const;
 export type ClosetCategory = (typeof CLOSET_CATEGORIES)[number];
 
 export const FITS = ["slim", "regular", "relaxed", "oversized", "cropped"] as const;
 export type Fit = (typeof FITS)[number];
+
+/** How trousers, jeans and shorts are cut (leg shape). */
+export const CUTS = ["straight", "wide", "bootcut", "tapered", "baggy", "slim"] as const;
+export type Cut = (typeof CUTS)[number];
+export const HAS_CUT: readonly string[] = ["Trousers", "Jeans", "Shorts"];
 
 export const STATUSES = ["have", "returned", "sold", "given away"] as const;
 export type ItemStatus = (typeof STATUSES)[number];
@@ -18,7 +23,7 @@ export const PHOTO_KINDS = ["front", "back", "tag", "worn", "other"] as const;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
 
 /** Body measurements (Growth) a garment field can be compared with. */
-export type BodyKey = "chest_cm" | "waist_cm" | "hips_cm" | "thigh_cm" | "shoulder_cm" | "sleeve_cm" | "inseam_cm" | "neck_cm";
+export type BodyKey = "chest_cm" | "waist_cm" | "hips_cm" | "thigh_cm" | "shoulder_cm" | "sleeve_cm" | "inseam_cm" | "outseam_cm" | "neck_cm";
 
 export interface GarmentField {
   key: string;
@@ -49,11 +54,17 @@ const BOTTOM: GarmentField[] = [
   { key: "rise", label: "Front rise", how: "From the crotch seam up the front to the top of the waistband.", min: 10, max: 50 },
   { key: "thigh", label: "Thigh (flat)", how: "Across one leg, 2–3 cm below the crotch.", flat: true, body: "thigh_cm", min: 15, max: 60 },
   { key: "inseam", label: "Inseam", how: "From the crotch seam down the inside of the leg to the hem.", body: "inseam_cm", min: 5, max: 110 },
+  { key: "length", label: "Length (total)", how: "From the top of the waistband straight down the outside side seam to the hem.", body: "outseam_cm", min: 20, max: 130 },
+  { key: "knee", label: "Knee (flat)", how: "Across one leg at the knee, about halfway down the inseam, fold to fold.", flat: true, min: 10, max: 45 },
   { key: "opening", label: "Leg opening (flat)", how: "Straight across the hem of one leg.", min: 8, max: 40 },
 ];
 
+const heel: GarmentField = { key: "heel", label: "Heel height", how: "From the floor to the top of the heel at the back, outside the shoe.", min: 0, max: 15 };
+const insole: GarmentField = { key: "insole", label: "Insole length", how: "Take the insole out if you can and measure heel to toe.", min: 15, max: 35 };
+
 export const GARMENT_FIELDS: Record<ClosetCategory, GarmentField[]> = {
   "T-shirt": TEE,
+  "Tank top": [chest, length],
   Shirt: [neck, ...TOP],
   Knit: TOP,
   Hoodie: TOP,
@@ -67,9 +78,12 @@ export const GARMENT_FIELDS: Record<ClosetCategory, GarmentField[]> = {
   ],
   Trousers: BOTTOM,
   Jeans: BOTTOM,
-  Shorts: BOTTOM,
-  Shoes: [{ key: "insole", label: "Insole length", how: "Take the insole out if you can and measure heel to toe.", min: 15, max: 35 }],
+  // Shorts: no knee (they stop above it).
+  Shorts: BOTTOM.filter((f) => f.key !== "knee"),
+  Shoes: [insole, heel],
+  Boots: [insole, heel, { key: "shaft", label: "Shaft height", how: "From the bottom of the heel inside the boot up to the top of the boot at the back.", min: 5, max: 60 }],
   Accessory: [],
+  Other: [],
 };
 
 /** Body measurements for tailoring, with how to take them (Growth). */
@@ -90,6 +104,44 @@ export const BODY_HOW: Record<string, string> = {
 
 export const cm = (v: number) => Math.round(v * 10) / 10;
 
+/** Measuring by hand is good to about ±1–2 cm, so differences this small count as the same. */
+export const SAME_CM = 2;
+
+/**
+ * How much room over the body (full way round, in cm; lengths as garment minus body) a
+ * piece should give to feel right. Below min = tight, above max = loose. Only fields with
+ * a body measurement are checked.
+ */
+export interface RoomRule { min: number; max?: number; why: string }
+const PANTS: Record<string, RoomRule> = {
+  waist: { min: 0, max: 4, why: "0–4 cm over your waist, worn with a belt" },
+  hip: { min: 4, why: "at least 4 cm over your hips to sit and move" },
+  thigh: { min: 4, why: "at least 4 cm over your thigh" },
+};
+export const ROOM_RULES: Partial<Record<ClosetCategory, Record<string, RoomRule>>> = {
+  "T-shirt": { chest: { min: 8, why: "at least 8 cm over your chest" }, shoulder: { min: -2, max: 6, why: "within -2 to +6 cm of your shoulders" } },
+  "Tank top": { chest: { min: 4, why: "at least 4 cm over your chest" } },
+  Shirt: { chest: { min: 10, why: "at least 10 cm over your chest to button without pulling" }, neck: { min: 1, max: 4, why: "1–4 cm over your neck" }, shoulder: { min: -1, max: 4, why: "within -1 to +4 cm of your shoulders" } },
+  Knit: { chest: { min: 6, why: "at least 6 cm over your chest" } },
+  Hoodie: { chest: { min: 12, why: "at least 12 cm over your chest" } },
+  Jacket: { chest: { min: 12, why: "at least 12 cm over your chest, room for a layer" } },
+  Blazer: { chest: { min: 8, max: 16, why: "8–16 cm over your chest" } },
+  Trousers: PANTS,
+  Jeans: PANTS,
+  Shorts: PANTS,
+};
+
+export type Verdict = "tight" | "fine" | "loose";
+/** tight / fine / loose for a room number, with the reason. Within SAME_CM of a limit counts as fine. */
+export function verdict(category: ClosetCategory, key: string, room: number | null): { verdict: Verdict; why: string } | null {
+  const rule = ROOM_RULES[category]?.[key];
+  if (!rule || room == null) return null;
+  // Lengths and fields without a rule aren't judged; the margin covers hand-measuring.
+  if (room < rule.min - SAME_CM / 2) return { verdict: "tight", why: rule.why };
+  if (rule.max != null && room > rule.max + SAME_CM / 2) return { verdict: "loose", why: rule.why };
+  return { verdict: "fine", why: rule.why };
+}
+
 /**
  * Room a garment gives over the body for one field ("ease"), in cm.
  * Flat fields are doubled first so both are the full way round.
@@ -101,10 +153,10 @@ export function ease(field: GarmentField, garment?: number | null, body?: number
 
 /** Difference per field between two sets of garment measurements (b minus a), in cm. */
 export function diff(fields: GarmentField[], a: Record<string, number>, b: Record<string, number>) {
-  const out: { key: string; label: string; a: number; b: number; diff: number }[] = [];
+  const out: { key: string; label: string; a: number; b: number; diff: number; same: boolean }[] = [];
   for (const f of fields) {
     const x = a[f.key], y = b[f.key];
-    if (typeof x === "number" && typeof y === "number") out.push({ key: f.key, label: f.label, a: x, b: y, diff: cm(y - x) });
+    if (typeof x === "number" && typeof y === "number") out.push({ key: f.key, label: f.label, a: x, b: y, diff: cm(y - x), same: Math.abs(y - x) <= SAME_CM });
   }
   return out;
 }

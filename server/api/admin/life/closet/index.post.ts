@@ -1,7 +1,7 @@
 // Add an item (no id) or change one (id). Fields left out stay as they were.
 import { z } from "zod";
 import { createError, defineEventHandler, readBody } from "h3";
-import { CLOSET_CATEGORIES, FITS, STATUSES } from "#shared/closet";
+import { CLOSET_CATEGORIES, CUTS, FITS, STATUSES } from "#shared/closet";
 import { requireAdmin } from "../../../../utils/admin-auth";
 import { saveItem } from "../../../../utils/closet-db";
 
@@ -14,6 +14,8 @@ const Body = z.object({
   size_label: z.string().max(40).optional(),
   color: z.string().max(40).optional(),
   fit: z.enum(FITS).nullable().optional(),
+  cut: z.enum(CUTS).nullable().optional(),
+  fold_to_fold: z.boolean().optional(),
   price: z.number().min(0).nullable().optional(),
   currency: z.string().length(3).optional(),
   bought_from: z.string().max(120).optional(),
