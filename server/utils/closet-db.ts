@@ -6,8 +6,8 @@
 import { randomUUID } from "node:crypto";
 import { createError } from "h3";
 import {
-  CLOSET_CATEGORIES, FITS, GARMENT_FIELDS, PHOTO_KINDS, STATUSES, diff, ease,
-  type ClosetCategory, type Fit, type ItemStatus, type PhotoKind,
+  CLOSET_CATEGORIES, CUTS, FITS, GARMENT_FIELDS, HAS_CUT, PHOTO_KINDS, STATUSES, diff, ease, verdict,
+  type ClosetCategory, type Cut, type Fit, type ItemStatus, type PhotoKind,
 } from "#shared/closet";
 import { portfolioDb } from "./portfolio-db";
 import { listLogs, summarize } from "./body-db";
@@ -18,7 +18,7 @@ export const CLOSET_BUCKET = "closet-photos";
 export interface ClosetPhoto { id: string; item_id: string; kind: PhotoKind; path: string; width: number | null; height: number | null; created_at: string; url?: string }
 export interface ClosetItem {
   id: string; name: string; category: ClosetCategory; brand: string; size_label: string; color: string;
-  fit: Fit | null; price: number | null; currency: string; bought_from: string; bought_on: string | null;
+  fit: Fit | null; cut: Cut | null; fold_to_fold: boolean; price: number | null; currency: string; bought_from: string; bought_on: string | null;
   return_by: string | null; status: ItemStatus; favorite: boolean; notes: string;
   measurements: Record<string, number>; created_at: string; updated_at: string;
   photos?: ClosetPhoto[];
@@ -67,7 +67,7 @@ export async function listItems(opts: { signed?: boolean; category?: string; q?:
   if (opts.q) {
     const words = opts.q.toLowerCase().split(/\s+/).filter(Boolean);
     items = items.filter((i) => {
-      const hay = [i.name, i.brand, i.color, i.category, i.size_label, i.notes, i.bought_from].join(" ").toLowerCase();
+      const hay = [i.name, i.brand, i.color, i.category, i.size_label, i.notes, i.bought_from, i.cut ?? ""].join(" ").toLowerCase();
       return words.every((w) => hay.includes(w));
     });
   }
@@ -101,6 +101,8 @@ export async function saveItem(input: ItemInput) {
   const name = (input.name ?? cur?.name ?? "").trim();
   if (!name) bad("Give it a name, like \"Black linen shirt\".");
   if (input.fit && !(FITS as readonly string[]).includes(input.fit)) bad(`Fit must be one of: ${FITS.join(", ")}.`);
+  if (input.cut && !(CUTS as readonly string[]).includes(input.cut)) bad(`Cut must be one of: ${CUTS.join(", ")}.`);
+  if (input.cut && !HAS_CUT.includes(category)) bad(`Only ${HAS_CUT.join(", ").toLowerCase()} have a cut.`);
   if (input.status && !(STATUSES as readonly string[]).includes(input.status)) bad(`Status must be one of: ${STATUSES.join(", ")}.`);
   for (const k of ["bought_on", "return_by"] as const) {
     const v = input[k];
@@ -120,10 +122,12 @@ export async function saveItem(input: ItemInput) {
   const row: Record<string, unknown> = { name, category, measurements, updated_at: new Date().toISOString() };
   const text = ["brand", "size_label", "color", "bought_from", "notes"] as const;
   for (const k of text) if (input[k] !== undefined) row[k] = String(input[k] ?? "").trim();
-  for (const k of ["fit", "price", "bought_on", "return_by", "status", "favorite", "currency"] as const) {
+  for (const k of ["fit", "cut", "fold_to_fold", "price", "bought_on", "return_by", "status", "favorite", "currency"] as const) {
     if (input[k] !== undefined) row[k] = input[k] === "" ? null : input[k];
   }
   if (row.currency) row.currency = String(row.currency).toUpperCase();
+  // A cut only makes sense for legs: moving a piece to another category drops it.
+  if (!HAS_CUT.includes(category) && (cur?.cut || row.cut)) row.cut = null;
 
   const db = portfolioDb();
   const res = cur
@@ -217,6 +221,10 @@ export async function compareSize(category: ClosetCategory, measurements: Record
     })),
     vsBody: fields
       .filter((f) => f.body && m[f.key] != null && body[f.body] != null)
-      .map((f) => ({ key: f.key, label: f.label, garment: m[f.key]!, body: body[f.body!]!, room: ease(f, m[f.key], body[f.body!]) })),
+      .map((f) => {
+        const room = ease(f, m[f.key], body[f.body!]);
+        return { key: f.key, label: f.label, garment: m[f.key]!, body: body[f.body!]!, room, ...(verdict(category, f.key, room) ?? {}) };
+      }),
+    note: "Differences within 2 cm count as about the same (hand measuring is good to ±1–2 cm). verdict: tight/fine/loose against the room this category needs (why).",
   };
 }

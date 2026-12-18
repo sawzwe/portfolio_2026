@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { createError, defineEventHandler, readBody } from "h3";
 import { requireAdmin } from "../../../../utils/admin-auth";
-import { EXPENSE_CATEGORIES, addExpenses } from "../../../../utils/life-db";
+import { ALL_CATEGORIES, addExpenses } from "../../../../utils/life-db";
 
 const Body = z.object({
+  kind: z.enum(["in", "out"]).default("out"),
   amount: z.number().positive().max(10_000_000),
-  category: z.enum(EXPENSE_CATEGORIES),
-  need: z.boolean(),
+  category: z.enum(ALL_CATEGORIES),
+  need: z.boolean().default(true),
   note: z.string().max(200).default(""),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });

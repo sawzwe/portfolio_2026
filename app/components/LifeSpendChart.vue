@@ -1,7 +1,7 @@
 <!-- components/LifeSpendChart.vue — spending over a month.
      "Daily": one bar per day; days at or over the "big day" amount are orange.
      "Running total": what you've spent so far against an even budget pace.
-     Business costs, transfers abroad, loans and family money are left out unless "Include money sent away" is on.
+     Business costs are left out unless "Include business" is on (money in is never charted).
      Hover (or tap) a day for its total and biggest categories. -->
 <template>
   <div ref="wrap" class="wrap">
@@ -10,7 +10,7 @@
         <button type="button" :class="{ on: mode === 'daily' }" @click="mode = 'daily'">Daily</button>
         <button type="button" :class="{ on: mode === 'total' }" @click="mode = 'total'">Running total</button>
       </div>
-      <label class="incl"><input v-model="includeAll" type="checkbox" /> Include money sent away</label>
+      <label class="incl"><input v-model="includeAll" type="checkbox" /> Include business</label>
     </div>
 
     <div class="plot" @pointermove="move" @pointerdown="move" @pointerleave="(e) => e.pointerType === 'mouse' && (hover = null)">
@@ -55,7 +55,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 const props = defineProps<{
   daily: { day: string; everyday: number; all: number }[];
-  expenses: { spent_on: string; amount: number; category: string; currency: string }[];
+  expenses: { spent_on: string; amount: number; category: string; currency: string; kind?: "in" | "out" }[];
   outsideBudget: readonly string[];
   budget: number | null;
   bigDay: number;
@@ -132,7 +132,7 @@ const bigCount = computed(() => past.value.filter((d) => val(d) >= props.bigDay)
 function topCats(day: string) {
   const m = new Map<string, number>();
   for (const e of props.expenses)
-    if (e.spent_on === day && e.currency === "THB" && (includeAll.value || !props.outsideBudget.includes(e.category)))
+    if (e.spent_on === day && e.kind !== "in" && e.currency === "THB" && (includeAll.value || !props.outsideBudget.includes(e.category)))
       m.set(e.category, (m.get(e.category) ?? 0) + e.amount);
   return [...m.entries()].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount).slice(0, 3);
 }

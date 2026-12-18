@@ -132,5 +132,12 @@ export const CATEGORY_ICONS: Record<string, string> = {
   "Family": "users",
   "Business": "briefcase",
   "Transfers abroad": "globe",
-  "Other": "circle-ellipsis"
+  "Other": "circle-ellipsis",
+  "Salary": "wallet",
+  "Freelance": "pen-line",
+  "Business income": "briefcase",
+  "Paid back": "undo-2",
+  "Refund": "rotate-ccw",
+  "Gift": "gift",
+  "Other income": "plus"
 };

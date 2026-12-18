@@ -94,8 +94,14 @@
           <div v-if="chkBody.length" class="cmp-card">
             <div class="cmp-head"><span>Room over your body</span></div>
             <ul class="dl">
-              <li v-for="b in chkBody" :key="b.key"><span>{{ b.label }}</span><span>{{ roomText(b.room!) }}</span></li>
+              <li v-for="b in chkBody" :key="b.key">
+                <span>{{ b.label }}</span>
+                <span class="dr">{{ roomText(b.room!) }}<em v-if="b.v" class="vd" :class="b.v.verdict" :title="b.v.why">{{ b.v.verdict }}</em></span>
+              </li>
             </ul>
+            <p v-if="chkBody.some((b) => b.v && b.v.verdict !== 'fine')" class="muted small why">
+              <template v-for="b in chkBody.filter((x) => x.v && x.v.verdict !== 'fine')" :key="b.key">{{ b.label }}: wants {{ b.v!.why }}. </template>
+            </p>
           </div>
           <p class="muted small">Within about 1 cm of a piece you like usually fits the same.</p>
         </template>
@@ -121,8 +127,9 @@
           <div class="sh-left">
             <!-- Photos -->
             <div class="photos">
-              <div v-for="p in sheetPhotos" :key="p.key" class="pt">
+              <div v-for="p in sheetPhotos" :key="p.key" class="pt" :class="{ working: cutKey === p.key }">
                 <img :src="p.url" :alt="`${cap(p.kind)} photo`" :class="{ cut: p.cut }" />
+                <div v-if="cutKey === p.key" class="pt-busy" aria-live="polite"><span class="spin" />{{ busyText || "Removing background…" }}</div>
                 <button v-if="!p.cut && p.kind !== 'tag'" type="button" class="pcut" :disabled="photoBusy" aria-label="Remove background" @click="cutExisting(p)">
                   <UiIcon name="scissors" :size="14" />
                 </button>
@@ -131,15 +138,35 @@
                 </select>
                 <button type="button" class="pdel" aria-label="Remove photo" @click="removePhoto(p)"><UiIcon name="x" :size="14" /></button>
               </div>
-              <label class="pt add">
+              <!-- A new photo while its background is being removed -->
+              <div v-if="job" class="pt working" aria-live="polite">
+                <img :src="job.url" alt="New photo" />
+                <div class="pt-busy">
+                  <template v-if="job.status === 'cutting'">
+                    <span class="spin" />
+                    <span>{{ job.text }}</span>
+                    <button type="button" class="pt-act" @click="skipCut">Skip</button>
+                  </template>
+                  <template v-else>
+                    <span>Background not removed</span>
+                    <span class="pt-acts">
+                      <button type="button" class="pt-act" @click="runCut">Retry</button>
+                      <button type="button" class="pt-act" @click="skipCut">Use as is</button>
+                    </span>
+                  </template>
+                </div>
+              </div>
+              <label class="pt add" :class="{ off: !!job }">
                 <UiIcon name="camera" :size="22" />
                 <span>{{ sheetPhotos.length ? "Add photo" : "Add photo" }}</span>
                 <small>{{ nextKind === "tag" ? "of the size tag" : nextKind === "front" ? "of the front" : "" }}</small>
-                <input type="file" accept="image/*" hidden @change="pickPhoto" />
+                <input type="file" accept="image/*" hidden :disabled="!!job" @change="pickPhoto" />
               </label>
             </div>
             <label class="cut-toggle"><input v-model="autoCut" type="checkbox" /> Remove background from new photos <span class="muted small">(not tags)</span></label>
-            <p v-if="photoBusy" class="muted small busy">{{ busyText || "Uploading photo…" }}</p>
+            <p v-if="photoBusy && !job && !cutKey" class="muted small busy">{{ busyText || "Uploading photo…" }}</p>
+            <p v-if="job?.status === 'failed' && job.error" class="muted small">{{ job.error }}.</p>
+            <p v-if="job?.first" class="muted small">The first time, the background remover downloads (about 40 MB), so it can take a minute.</p>
 
             <!-- Quick facts (edit only) -->
             <div v-if="sheet.id" class="facts">
@@ -167,12 +194,20 @@
                 <select v-model="sheet.fit" class="in"><option value="">–</option><option v-for="f in FITS" :key="f" :value="f">{{ cap(f) }}</option></select>
               </label>
             </div>
+            <div v-if="HAS_CUT.includes(sheet.category)" class="field">
+              <span>Cut</span>
+              <div class="chips wrap">
+                <button v-for="c in CUTS" :key="c" type="button" class="chip" :class="{ on: sheet.cut === c }" :aria-pressed="sheet.cut === c"
+                  @click="sheet.cut = sheet.cut === c ? '' : c">{{ cap(c) }}</button>
+              </div>
+            </div>
             <label class="fav-toggle">
               <input v-model="sheet.favorite" type="checkbox" />
               <UiIcon name="star" :size="16" /> Favorite fit <span class="muted small">— use it to compare new clothes</span>
             </label>
 
             <h4>Measurements <span class="muted small">lying flat, in cm</span></h4>
+            <label class="fold"><input v-model="sheet.fold_to_fold" type="checkbox" /> Widths measured fold to fold <span class="muted small">(half the way round; lengths along the seams)</span></label>
             <p v-if="!fields.length" class="muted small">No measurements for {{ sheet.category.toLowerCase() }}.</p>
             <div v-for="f in fields" :key="f.key" class="mrow">
               <label class="field">
@@ -184,6 +219,8 @@
               <div class="mside">
                 <span v-if="inch(sheet.m[f.key])" class="muted small">{{ inch(sheet.m[f.key]) }} in</span>
                 <span v-if="roomFor(f) !== null" class="room">{{ roomText(roomFor(f)!) }}</span>
+                <span v-if="sheet && verdictFor(sheet.category, f.key, roomFor(f))" class="vd" :class="verdictFor(sheet.category, f.key, roomFor(f))!.verdict"
+                  :title="verdictFor(sheet.category, f.key, roomFor(f))!.why">{{ verdictFor(sheet.category, f.key, roomFor(f))!.verdict }}</span>
               </div>
               <p v-if="helpKey === f.key" class="how">{{ f.how }}</p>
             </div>
@@ -221,6 +258,7 @@
         </div>
       </form>
     </div>
+    <ClosetCropper v-if="cropFile" :file="cropFile" @cancel="cropFile = null" @done="afterCrop" />
   </div>
 </template>
 
@@ -228,18 +266,20 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { removeBg } from "~/utils/cutout";
 import {
-  CLOSET_CATEGORIES, FITS, GARMENT_FIELDS, PHOTO_KINDS, STATUSES, diff, ease,
+  CLOSET_CATEGORIES, CUTS, FITS, GARMENT_FIELDS, HAS_CUT, PHOTO_KINDS, SAME_CM, STATUSES, diff, ease, verdict,
   type ClosetCategory, type GarmentField,
 } from "#shared/closet";
 
 interface Photo { id: string; kind: string; path: string; url?: string }
 interface Item {
   id: string; name: string; category: ClosetCategory; brand: string; size_label: string; color: string; fit: string | null;
+  cut: string | null; fold_to_fold: boolean;
   price: number | null; currency: string; bought_from: string; bought_on: string | null; return_by: string | null;
   status: string; favorite: boolean; notes: string; measurements: Record<string, number>; photos?: Photo[]; updated_at: string;
 }
 interface Sheet {
   id?: string; name: string; category: ClosetCategory; brand: string; size_label: string; color: string; fit: string;
+  cut: string; fold_to_fold: boolean;
   price: string | number | null; currency: string; bought_from: string; bought_on: string; return_by: string;
   status: string; favorite: boolean; notes: string; m: Record<string, string>; photos: Photo[];
 }
@@ -309,7 +349,10 @@ function refsFor(category: ClosetCategory, m: Record<string, number>, skipId?: s
 const chkRefs = computed(() => refsFor(chk.category, chkNums.value));
 const chkBody = computed(() =>
   GARMENT_FIELDS[chk.category]
-    .map((f) => ({ key: f.key, label: f.label, room: f.body ? ease(f, chkNums.value[f.key], body.value[f.body]) : null }))
+    .map((f) => {
+      const room = f.body ? ease(f, chkNums.value[f.key], body.value[f.body]) : null;
+      return { key: f.key, label: f.label, room, v: verdict(chk.category, f.key, room) };
+    })
     .filter((b) => b.room !== null),
 );
 watch(() => chk.category, () => (chk.values = {}));
@@ -330,6 +373,7 @@ const nextKind = computed(() => {
   const kinds = sheetPhotos.value.map((p) => p.kind);
   return !kinds.includes("front") ? "front" : !kinds.includes("tag") ? "tag" : "back";
 });
+const verdictFor = (c: ClosetCategory, key: string, room: number | null) => verdict(c, key, room);
 function roomFor(f: GarmentField) {
   return f.body ? ease(f, sheetNums.value[f.key], body.value[f.body]) : null;
 }
@@ -337,7 +381,7 @@ function roomFor(f: GarmentField) {
 function blank(): Sheet {
   return {
     name: "", category: (CLOSET_CATEGORIES as readonly string[]).includes(filter.value) ? (filter.value as ClosetCategory) : "T-shirt",
-    brand: "", size_label: "", color: "", fit: "", price: "", currency: "THB", bought_from: "", bought_on: "", return_by: "",
+    brand: "", size_label: "", color: "", fit: "", cut: "", fold_to_fold: true, price: "", currency: "THB", bought_from: "", bought_on: "", return_by: "",
     status: "have", favorite: false, notes: "", m: {}, photos: [],
   };
 }
@@ -351,12 +395,14 @@ function openItem(i: Item) {
   helpKey.value = "";
   sheet.value = {
     id: i.id, name: i.name, category: i.category, brand: i.brand, size_label: i.size_label, color: i.color, fit: i.fit ?? "",
+    cut: i.cut ?? "", fold_to_fold: i.fold_to_fold ?? true,
     price: i.price ?? "", currency: i.currency, bought_from: i.bought_from, bought_on: i.bought_on ?? "", return_by: i.return_by ?? "",
     status: i.status, favorite: i.favorite, notes: i.notes,
     m: Object.fromEntries(Object.entries(i.measurements).map(([k, v]) => [k, String(v)])), photos: [...(i.photos ?? [])],
   };
 }
 function closeSheet() {
+  if (job.value) { job.value.skipped = true; URL.revokeObjectURL(job.value.url); job.value = null; }
   for (const p of pending.value) URL.revokeObjectURL(p.url);
   pending.value = [];
   sheet.value = null;
@@ -381,7 +427,7 @@ async function saveSheet() {
       method: "POST",
       body: {
         id: s.id, name: s.name.trim(), category: s.category, brand: s.brand, size_label: s.size_label, color: s.color,
-        fit: s.fit || null, price, currency: s.currency, bought_from: s.bought_from, bought_on: s.bought_on || null,
+        fit: s.fit || null, cut: HAS_CUT.includes(s.category) ? s.cut || null : null, fold_to_fold: s.fold_to_fold, price, currency: s.currency, bought_from: s.bought_from, bought_on: s.bought_on || null,
         return_by: s.return_by || null, status: s.status, favorite: s.favorite, notes: s.notes, measurements,
       },
     });
@@ -410,41 +456,67 @@ async function removeItem() {
 }
 
 // ---------- photos ----------
-// Shrink to at most 1600 px on the long side (phone photos are 3-5 MB).
-async function shrink(file: File) {
-  const bmp = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  c.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
-  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, "image/jpeg", 0.85));
-  if (!blob) throw new Error("Could not read that image.");
-  return { blob, w, h };
-}
-async function pickPhoto(e: Event) {
+// Pick → crop (3:4) → remove the background (optional, with progress, retry and skip) → upload.
+const cropFile = ref<File | null>(null);
+const cropKind = ref("front");
+interface CutJob { url: string; kind: string; img: { blob: Blob; w: number; h: number }; status: "cutting" | "failed"; text: string; error?: string; first: boolean; skipped?: boolean }
+const job = ref<CutJob | null>(null);
+const cutKey = ref("");
+
+function pickPhoto(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
-  if (!file || !sheet.value) return;
-  const kind = nextKind.value;
+  if (!file || !sheet.value || job.value) return;
+  cropKind.value = nextKind.value;
+  cropFile.value = file;
+}
+async function afterCrop(img: { blob: Blob; w: number; h: number }) {
+  cropFile.value = null;
+  const kind = cropKind.value;
+  if (autoCut.value && kind !== "tag") {
+    let first = true;
+    try { first = localStorage.getItem("closet-cut-ready") !== "1"; } catch { /* storage off */ }
+    job.value = { url: URL.createObjectURL(img.blob), kind, img, status: "cutting", text: "Removing background…", first };
+    await runCut();
+  } else await addPhoto(img, kind, false);
+}
+async function runCut() {
+  const j = job.value;
+  if (!j) return;
+  j.status = "cutting";
+  j.error = undefined;
+  j.text = "Removing background…";
+  try {
+    const out = await removeBg(j.img.blob, (t) => { if (job.value === j) j.text = t; });
+    if (job.value !== j || j.skipped) return; // skipped while it was working
+    try { localStorage.setItem("closet-cut-ready", "1"); } catch { /* storage off */ }
+    job.value = null;
+    URL.revokeObjectURL(j.url);
+    await addPhoto(out, j.kind, true);
+  } catch (err) {
+    if (job.value !== j || j.skipped) return;
+    j.status = "failed";
+    const msg = errText(err).replace(/\.$/, "");
+    j.error = msg.charAt(0).toUpperCase() + msg.slice(1);
+  }
+}
+/** Keep the photo with its background (while it's working, or after it failed). */
+async function skipCut() {
+  const j = job.value;
+  if (!j) return;
+  j.skipped = true;
+  job.value = null;
+  URL.revokeObjectURL(j.url);
+  await addPhoto(j.img, j.kind, false);
+}
+async function addPhoto(img: { blob: Blob; w: number; h: number }, kind: string, cut: boolean) {
+  if (!sheet.value) return;
   photoBusy.value = true;
   try {
-    let img = await shrink(file);
-    let cut = false;
-    if (autoCut.value && kind !== "tag") {
-      busyText.value = "Removing background…";
-      try {
-        img = await removeBg(img.blob, (t) => (busyText.value = t));
-        cut = true;
-      } catch (err) {
-        emit("error", `Kept the full photo: ${errText(err)}`);
-      }
-    }
-    busyText.value = "";
     const { blob, w, h } = img;
     const p: SheetPhoto = { key: "new-" + Math.random().toString(36).slice(2), kind, url: URL.createObjectURL(blob), blob, w, h, cut };
-    if (sheet.value?.id) {
+    if (sheet.value.id) {
       const saved = await sendPhoto(sheet.value.id, p);
       URL.revokeObjectURL(p.url);
       await load();
@@ -466,8 +538,9 @@ async function sendPhoto(itemId: string, p: SheetPhoto) {
 }
 // Cut out a photo that's already saved: upload the cut-out, then delete the original.
 async function cutExisting(p: SheetPhoto) {
-  if (photoBusy.value) return;
+  if (photoBusy.value || job.value) return;
   photoBusy.value = true;
+  cutKey.value = p.key;
   busyText.value = "Removing background…";
   try {
     if (!p.id) {
@@ -488,9 +561,10 @@ async function cutExisting(p: SheetPhoto) {
     const fresh = items.value.find((i) => i.id === itemId);
     if (fresh && sheet.value?.id === itemId) sheet.value.photos = [...(fresh.photos ?? [])];
   } catch (err) {
-    emit("error", errText(err));
+    emit("error", `Couldn't remove the background: ${errText(err)}`);
   } finally {
     photoBusy.value = false;
+    cutKey.value = "";
     busyText.value = "";
   }
 }
@@ -556,8 +630,9 @@ function returnLabel(d: string) {
   if (n < 0) return `${date} (passed)`;
   return n === 0 ? `${date} · today` : n === 1 ? `${date} · tomorrow` : `${date} · ${n} days`;
 }
-const diffText = (d: number) => (Math.abs(d) < 0.05 ? "same" : `${d > 0 ? "+" : "−"}${Math.abs(d)} cm`);
-const tone = (d: number) => (Math.abs(d) <= 1 ? "same" : Math.abs(d) <= 3 ? "near" : "far");
+// Hand measuring is good to ±1–2 cm, so anything within SAME_CM reads as the same.
+const diffText = (d: number) => (Math.abs(d) <= SAME_CM ? (Math.abs(d) < 0.05 ? "same" : `about the same (${d > 0 ? "+" : "−"}${Math.abs(d)})`) : `${d > 0 ? "+" : "−"}${Math.abs(d)} cm`);
+const tone = (d: number) => (Math.abs(d) <= SAME_CM ? "same" : Math.abs(d) <= SAME_CM + 2 ? "near" : "far");
 const roomText = (r: number) => (r >= 0 ? `+${r} cm room` : `${Math.abs(r)} cm smaller than you`);
 function errText(e: unknown) {
   const d = (e as { data?: { message?: string } })?.data;
@@ -679,6 +754,21 @@ textarea.in { resize: vertical; }
 .mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: end; }
 .mside { display: grid; justify-items: end; gap: 2px; padding-bottom: 10px; min-width: 96px; }
 .room { font-size: 12px; font-weight: 700; color: #111; }
+.vd { font-style: normal; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 99px; margin-left: 6px; }
+.vd.fine { background: #eef7f0; color: #1a7f37; }
+.vd.tight { background: #fdf0f0; color: #b00020; }
+.vd.loose { background: #fff4e5; color: #b45309; }
+.dr { display: inline-flex; align-items: center; }
+.why { margin-top: 6px; }
+.fold { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3c3c3a; margin: -4px 0 8px; flex-wrap: wrap; }
+.pt.working img { opacity: 0.35; filter: grayscale(0.4); }
+.pt-busy { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px;
+  text-align: center; font-size: 12px; font-weight: 600; color: #111; }
+.pt-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.pt-act { border: 1px solid #d9d9d5; background: #fff; color: #111; border-radius: 99px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pt.add.off { opacity: 0.4; pointer-events: none; }
+.spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid #d9d9d5; border-top-color: #111; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .how { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; color: #3c3c3a; background: #f3f3f0; border-radius: 10px; padding: 8px 10px; }
 .help { border: 0; background: none; padding: 0; color: #9a9a96; cursor: pointer; display: inline-flex; }
 .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid #d9d9d5; border-radius: 99px; padding: 2px; background: #fff; width: fit-content; }

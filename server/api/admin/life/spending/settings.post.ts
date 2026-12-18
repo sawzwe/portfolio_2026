@@ -8,6 +8,7 @@ const Body = z.object({
   monthlyBudget: z.number().positive().max(10_000_000).nullable().optional(),
   bigItem: z.number().positive().max(1_000_000).optional(),
   bigDay: z.number().positive().max(1_000_000).optional(),
+  balanceTolerance: z.number().min(0).max(100_000).optional(),
 });
 
 export default defineEventHandler(async (event) => {

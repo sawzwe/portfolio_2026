@@ -196,11 +196,22 @@ export const EXPENSE_CATEGORIES = [
 ] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
-/** Money that leaves but isn't everyday spending: shown, but kept out of the budget and the chart by default. */
-export const OUTSIDE_BUDGET: readonly string[] = ["Business", "Transfers abroad", "Loans", "Family"];
+/** Money that comes in. */
+export const INCOME_CATEGORIES = ["Salary", "Freelance", "Business income", "Paid back", "Refund", "Gift", "Other income"] as const;
+export type IncomeCategory = (typeof INCOME_CATEGORIES)[number];
+export const ALL_CATEGORIES = [...EXPENSE_CATEGORIES, ...INCOME_CATEGORIES] as const;
+export type MoneyKind = "in" | "out";
+
+/**
+ * Money out that isn't personal spending: business costs. Shown on its own, kept out of the
+ * budget. Loans (paying back or lending) and family money count as spending: they leave
+ * his account like anything else, and he recategorizes an entry if it's really business.
+ */
+export const OUTSIDE_BUDGET: readonly string[] = ["Business"];
 
 export interface Expense {
   id: string;
+  kind: MoneyKind;
   spent_on: string;
   amount: number;
   currency: string;
@@ -212,28 +223,42 @@ export interface Expense {
   created_at: string;
 }
 
-const toExpense = (r: Record<string, unknown>) => ({ ...r, amount: Number(r.amount) }) as Expense;
+const toExpense = (r: Record<string, unknown>) => ({ ...r, kind: r.kind === "in" ? "in" : "out", amount: Number(r.amount) }) as Expense;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const isCategory = (c?: string) => (EXPENSE_CATEGORIES as readonly string[]).includes(c ?? "");
+const isIncomeCategory = (c?: string) => (INCOME_CATEGORIES as readonly string[]).includes(c ?? "");
 
 type NewExpense = {
+  kind?: MoneyKind;
   spent_on?: string; amount: number; currency?: string; category?: string; need?: boolean; note?: string;
   source?: "manual" | "bank" | "recurring"; source_ref?: string;
 };
 function toRow(i: NewExpense) {
+  const kind: MoneyKind = i.kind === "in" ? "in" : "out";
   return {
+    kind,
     spent_on: i.spent_on || today(),
     amount: round2(i.amount),
     currency: (i.currency || "THB").toUpperCase(),
-    category: isCategory(i.category) ? i.category : "Other",
-    need: i.need ?? true,
+    category: kind === "in" ? (isIncomeCategory(i.category) ? i.category : guessIncome(i.note ?? "")) : isCategory(i.category) ? i.category : "Other",
+    need: kind === "in" ? true : (i.need ?? true),
     note: (i.note ?? "").trim(),
     source: i.source ?? "manual",
     source_ref: i.source_ref ?? null,
   };
 }
 
+/** A category given for the wrong side (Food for money in, Salary for money out) is a mistake, not a guess. */
+function checkSides(items: NewExpense[]) {
+  for (const i of items) {
+    if (!i.category) continue;
+    const ok = i.kind === "in" ? isIncomeCategory(i.category) : isCategory(i.category);
+    if (!ok) throw createError({ statusCode: 400, message: `"${i.category}" isn't a ${i.kind === "in" ? "money-in" : "money-out"} category.` });
+  }
+}
+
 export async function addExpenses(items: NewExpense[]) {
+  checkSides(items);
   const { data, error } = await portfolioDb().from("expenses").insert(items.map(toRow)).select("*");
   if (error) fail("Could not save spending", error);
   return (data ?? []).map(toExpense);
@@ -242,6 +267,7 @@ export async function addExpenses(items: NewExpense[]) {
 /** Add entries that carry a source_ref (bank import, repeat expense); ones already saved are skipped. */
 export async function importExpenses(items: (NewExpense & { source_ref: string })[]) {
   if (!items.length) return { added: 0, skipped: 0, expenses: [] as Expense[] };
+  checkSides(items);
   const { data, error } = await portfolioDb()
     .from("expenses")
     .upsert(items.map(toRow), { onConflict: "source_ref", ignoreDuplicates: true })
@@ -251,8 +277,19 @@ export async function importExpenses(items: (NewExpense & { source_ref: string }
   return { added: added.length, skipped: items.length - added.length, expenses: added };
 }
 
-export async function updateExpense(id: string, patch: Partial<Pick<Expense, "spent_on" | "amount" | "category" | "need" | "note">>) {
-  if (patch.category !== undefined && !isCategory(patch.category)) throw createError({ statusCode: 400, message: "Unknown category." });
+export async function updateExpense(id: string, patch: Partial<Pick<Expense, "kind" | "spent_on" | "amount" | "category" | "need" | "note">>) {
+  if (patch.category !== undefined) {
+    let kind = patch.kind;
+    if (!kind) {
+      const { data } = await portfolioDb().from("expenses").select("kind").eq("id", id).maybeSingle();
+      kind = data?.kind === "in" ? "in" : "out";
+    }
+    const ok = kind === "in" ? isIncomeCategory(patch.category) : isCategory(patch.category);
+    if (!ok) throw createError({ statusCode: 400, message: `"${patch.category}" isn't a ${kind === "in" ? "money-in" : "money-out"} category.` });
+  } else if (patch.kind) {
+    // Switching in/out without a category: pick a sensible one for the new side.
+    patch = { ...patch, category: patch.kind === "in" ? "Other income" : "Other" };
+  }
   const { data, error } = await portfolioDb().from("expenses").update(patch).eq("id", id).select("*").maybeSingle();
   if (error) fail("Could not update spending", error);
   if (!data) throw createError({ statusCode: 404, message: `No spending entry with id ${id}.` });
@@ -268,7 +305,7 @@ export async function deleteExpense(id: string) {
 
 // ---------- settings: budget + "check this" thresholds ----------
 
-export interface SpendingSettings { monthlyBudget: number | null; bigItem: number; bigDay: number }
+export interface SpendingSettings { monthlyBudget: number | null; bigItem: number; bigDay: number; balanceTolerance: number }
 
 export async function getSpendingSettings(): Promise<SpendingSettings> {
   const { data, error } = await portfolioDb().from("spending_settings").select("*").eq("id", 1).maybeSingle();
@@ -277,6 +314,7 @@ export async function getSpendingSettings(): Promise<SpendingSettings> {
     monthlyBudget: data?.monthly_budget != null ? Number(data.monthly_budget) : null,
     bigItem: data?.big_item != null ? Number(data.big_item) : 500,
     bigDay: data?.big_day != null ? Number(data.big_day) : 1000,
+    balanceTolerance: data?.balance_tolerance != null ? Number(data.balance_tolerance) : 500,
   };
 }
 
@@ -284,7 +322,7 @@ export async function setSpendingSettings(patch: Partial<SpendingSettings>) {
   const cur = await getSpendingSettings();
   const next = { ...cur, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
   const { error } = await portfolioDb().from("spending_settings").upsert(
-    { id: 1, monthly_budget: next.monthlyBudget, big_item: next.bigItem, big_day: next.bigDay, updated_at: new Date().toISOString() },
+    { id: 1, monthly_budget: next.monthlyBudget, big_item: next.bigItem, big_day: next.bigDay, balance_tolerance: next.balanceTolerance, updated_at: new Date().toISOString() },
     { onConflict: "id" },
   );
   if (error) fail("Could not save spending settings", error);
@@ -354,6 +392,19 @@ const KEYWORDS: [ExpenseCategory, boolean, RegExp][] = [
   ["Shopping", false, /\b(shopee|lazada|uniqlo|clothes|shirt|tee|jacket|shoes|pants|ikea|shopping)\b/i],
   ["Food", true, /\b(food|rice|chicken|pork|noodles?|khao|kaprao|coffee|tea|7-?11|seven|breakfast|lunch|dinner|snack|water|juice|meal|grabfood|lineman|foodpanda|bubble)\b/i],
 ];
+const INCOME_WORDS: [IncomeCategory, RegExp][] = [
+  ["Salary", /\b(salary|payroll|pay ?day|wage)\b/i],
+  ["Freelance", /\b(freelance|client|invoice|gig|project)\b/i],
+  ["Business income", /\b(business|sales?|customer|order)\b/i],
+  ["Paid back", /\b(paid (me )?back|pay ?back|returned|repaid)\b/i],
+  ["Refund", /\b(refund|cashback|cash back)\b/i],
+  ["Gift", /\b(gift|present|ang ?pao|bonus from)\b/i],
+];
+export function guessIncome(text: string): IncomeCategory {
+  for (const [c, re] of INCOME_WORDS) if (re.test(text)) return c;
+  return "Other income";
+}
+
 export function guessCategory(text: string): { category: ExpenseCategory; need: boolean } {
   for (const [category, need, re] of KEYWORDS) if (re.test(text)) return { category, need };
   return { category: "Other", need: true };
@@ -364,11 +415,11 @@ export function guessCategory(text: string): { category: ExpenseCategory; need: 
  * Each part is a note and an amount in either order; "yesterday", "today" or a YYYY-MM-DD date
  * anywhere in the line sets the day for all of them.
  */
-export function parseQuickLine(text: string, fallbackDay = today()) {
+export function parseQuickLine(text: string, fallbackDay = today(), kind: MoneyKind = "out") {
   let day = fallbackDay;
   let line = text.replace(/\b(\d{4}-\d{2}-\d{2})\b/, (_, d) => ((day = d), ""));
   line = line.replace(/\byesterday\b/i, () => ((day = addDays(fallbackDay, -1)), "")).replace(/\btoday\b/i, "");
-  const items: { amount: number; note: string; category: ExpenseCategory; need: boolean; spent_on: string }[] = [];
+  const items: { kind: MoneyKind; amount: number; note: string; category: string; need: boolean; spent_on: string }[] = [];
   const skipped: string[] = [];
   for (const raw of line.split(/[,;\n+]+/)) {
     const part = raw.trim();
@@ -380,7 +431,9 @@ export function parseQuickLine(text: string, fallbackDay = today()) {
     const amount = Number(words[at]!.replace(/[^\d.,]/g, "").replace(",", "."));
     const note = words.filter((_, i) => i !== at).join(" ").replace(/^(on|for)\s+/i, "").trim();
     if (!(amount > 0)) { skipped.push(part); continue; }
-    items.push({ amount, note, spent_on: day, ...guessCategory(note) });
+    items.push(kind === "in"
+      ? { kind, amount, note, spent_on: day, category: guessIncome(note), need: true }
+      : { kind, amount, note, spent_on: day, ...guessCategory(note) });
   }
   return { day, items, skipped };
 }
@@ -406,7 +459,8 @@ export async function listExpenses(range: { from?: string; to?: string; category
 
   // Totals per currency (almost always just THB).
   const totals: Record<string, { total: number; needs: number; wants: number; everyday: number; byCategory: Record<string, number> }> = {};
-  for (const r of rows) {
+  const outRows = rows.filter((r) => r.kind !== "in");
+  for (const r of outRows) {
     const t2 = (totals[r.currency] ||= { total: 0, needs: 0, wants: 0, everyday: 0, byCategory: {} });
     t2.total = round2(t2.total + r.amount);
     if (r.need) t2.needs = round2(t2.needs + r.amount);
@@ -420,7 +474,7 @@ export async function listExpenses(range: { from?: string; to?: string; category
   const end = to < t ? to : t;
   for (let d = from; d <= end; d = addDays(d, 1)) daily.push({ day: d, everyday: 0, all: 0 });
   const idx = new Map(daily.map((d, i) => [d.day, i]));
-  for (const r of rows) {
+  for (const r of outRows) {
     if (r.currency !== "THB") continue;
     const i = idx.get(r.spent_on);
     if (i === undefined) continue;
@@ -444,12 +498,13 @@ export async function listExpenses(range: { from?: string; to?: string; category
   // Things worth a second look: big entries without a clear note, and big days.
   const vague = /^(shop qr|qr payment|(e-?wallet|truemoney|wallet) top-up|online(\/app)? payment.*|promptpay.*)$|unknown|\bidk\b/i;
   const toCheck = {
-    items: rows.filter((r) => r.amount >= settings.bigItem && !OUTSIDE_BUDGET.includes(r.category) && (vague.test(r.note) || !r.note)),
+    items: outRows.filter((r) => r.amount >= settings.bigItem && !OUTSIDE_BUDGET.includes(r.category) && (vague.test(r.note) || !r.note)),
     days: daily.filter((d) => d.everyday >= settings.bigDay).map((d) => ({ day: d.day, amount: d.everyday })),
   };
 
   const overview = spendingOverview({ from, rows, daily, monthlyBudget: settings.monthlyBudget });
-  return { from, to, count: rows.length, overview, totals, daily, budget, settings, toCheck, outsideBudget: OUTSIDE_BUDGET, expenses: rows };
+  const balance = await balanceNow(settings.balanceTolerance);
+  return { from, to, count: rows.length, overview, balance, totals, daily, budget, settings, toCheck, outsideBudget: OUTSIDE_BUDGET, expenses: rows };
 }
 
 /**
@@ -469,7 +524,9 @@ export function spendingOverview(input: {
   const [y, mo] = month.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y!, mo!, 0)).getUTCDate();
   const isCurrent = month === t.slice(0, 7);
-  const thb = input.rows.filter((r) => r.currency === "THB");
+  const thbAll = input.rows.filter((r) => r.currency === "THB");
+  const inRows = thbAll.filter((r) => r.kind === "in");
+  const thb = thbAll.filter((r) => r.kind !== "in");
   const everydayRows = thb.filter((r) => !OUTSIDE_BUDGET.includes(r.category));
   const outsideRows = thb.filter((r) => OUTSIDE_BUDGET.includes(r.category));
   const sum = (xs: { amount: number }[]) => round2(xs.reduce((n, r) => n + r.amount, 0));
@@ -532,5 +589,75 @@ export function spendingOverview(input: {
     pace: { last7Total, last7PerDay, earlierPerDay, projected, daysLeft },
     budget,
     otherMoneyOut: { total: sum(outsideRows), byCategory: byCat(outsideRows) },
+    moneyIn: { total: sum(inRows), byCategory: byCat(inRows) },
+    /** Everything that left: spending plus business. */
+    moneyOut: sum(thb),
+    /** Money in minus everything that left, this month. */
+    net: round2(sum(inRows) - sum(thb)),
+  };
+}
+
+// ---------- balance: what's left in the bank ----------
+
+export interface BalanceCheck { id: string; day: string; amount: number; expected: number | null; note: string; created_at: string }
+const toCheckRow = (r: Record<string, unknown>) =>
+  ({ ...r, amount: Number(r.amount), expected: r.expected == null ? null : Number(r.expected) }) as BalanceCheck;
+
+export async function listBalanceChecks(limit = 10): Promise<BalanceCheck[]> {
+  const { data, error } = await portfolioDb().from("balance_checks").select("*").order("created_at", { ascending: false }).limit(limit);
+  if (error) fail("Could not read balance checks", error);
+  return (data ?? []).map(toCheckRow).sort((x, y) => (x.created_at < y.created_at ? 1 : -1));
+}
+
+/**
+ * Entries that happened after a check: on a later day, or on the same day but logged
+ * after the check (whatever was logged before it is assumed to be in the bank's number).
+ */
+async function movementSince(check: BalanceCheck) {
+  const { data, error } = await portfolioDb().from("expenses").select("*").gte("spent_on", check.day).eq("currency", "THB");
+  if (error) fail("Could not read money since the last check", error);
+  const rows = (data ?? []).map(toExpense).filter((r) => r.spent_on > check.day || r.created_at > check.created_at);
+  const moneyIn = round2(rows.filter((r) => r.kind === "in").reduce((n, r) => n + r.amount, 0));
+  const moneyOut = round2(rows.filter((r) => r.kind !== "in").reduce((n, r) => n + r.amount, 0));
+  return { moneyIn, moneyOut, entries: rows.length };
+}
+
+/** The app's running balance: the last check plus money in minus money out since. */
+export async function balanceNow(tolerance?: number) {
+  const tol = tolerance ?? (await getSpendingSettings()).balanceTolerance;
+  const [last, ...older] = await listBalanceChecks(6);
+  if (!last) return { expected: null, lastCheck: null, sinceCheck: null, tolerance: tol, history: [] as BalanceCheck[] };
+  const since = await movementSince(last);
+  return {
+    expected: round2(last.amount + since.moneyIn - since.moneyOut),
+    lastCheck: { ...last, gap: last.expected == null ? null : round2(last.amount - last.expected) },
+    sinceCheck: since,
+    tolerance: tol,
+    history: [last, ...older],
+  };
+}
+
+/**
+ * Saw types what his banks and wallets add up to. Compares it with the running balance
+ * (gap = bank minus app: negative means money left that the app doesn't know about) and
+ * starts counting again from the bank's number.
+ */
+export async function checkBalance(input: { amount: number; day?: string; note?: string }) {
+  if (!Number.isFinite(input.amount)) throw createError({ statusCode: 400, message: "Give the balance as a number." });
+  const day = input.day || today();
+  if (day > today()) throw createError({ statusCode: 400, message: "Can't check a day in the future." });
+  const before = await balanceNow();
+  const { data, error } = await portfolioDb().from("balance_checks")
+    .insert({ day, amount: round2(input.amount), expected: before.expected, note: (input.note ?? "").trim().slice(0, 200) })
+    .select("*").single();
+  if (error) fail("Could not save the balance", error);
+  const check = toCheckRow(data);
+  const gap = before.expected == null ? null : round2(check.amount - before.expected);
+  return {
+    check,
+    expected: before.expected,
+    gap,
+    matches: gap == null ? null : Math.abs(gap) <= before.tolerance,
+    tolerance: before.tolerance,
   };
 }
