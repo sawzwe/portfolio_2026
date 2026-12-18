@@ -6,30 +6,64 @@
 <template>
   <div class="layout">
     <div class="col-a">
-      <!-- Budget -->
-      <section class="panel budget o1">
-        <div class="b-head">
-          <h3><UiIcon name="target" :size="16" />Budget</h3>
-          <button type="button" class="link-btn" @click="editBudget = !editBudget">{{ budget ? "Change" : "Set budget" }}</button>
+      <!-- This month: how much went on spending, and how much didn't -->
+      <section class="panel hero o1">
+        <div class="h-top">
+          <span class="h-label">Spent {{ isThisMonth ? "this month" : "in " + monthName }}</span>
+          <button type="button" class="link-btn" @click="editBudget = !editBudget">{{ ov?.budget ? "Change budget" : "Set budget" }}</button>
         </div>
-        <form v-if="editBudget" class="row" @submit.prevent="saveBudget">
-          <div class="unit-in grow"><input v-model="budgetInput" class="in" inputmode="decimal" placeholder="e.g. 9000" aria-label="Monthly budget in baht" /><em>฿ / month</em></div>
+        <form v-if="editBudget" class="row bform" @submit.prevent="saveBudget">
+          <div class="unit-in grow"><input v-model="budgetInput" class="in" inputmode="decimal" placeholder="e.g. 15000" aria-label="Monthly budget in baht" /><em>฿ / month</em></div>
           <button class="btn" type="submit">Save</button>
         </form>
-        <template v-if="budget">
-          <div class="b-main">
-            <span class="b-left" :class="{ over: budget.left < 0 }">{{ baht(Math.abs(budget.left)) }}</span>
-            <span class="b-of">{{ budget.left < 0 ? "over" : "left" }} of {{ baht(budget.monthly) }}</span>
+        <div class="h-main">
+          <span class="h-big">{{ baht0(sp.total) }}</span>
+          <span class="h-per">{{ baht0(sp.perDay) }} a day</span>
+        </div>
+
+        <template v-if="ov?.budget">
+          <div class="b-bar" aria-hidden="true">
+            <span :class="{ over: ov.budget.left < 0 }" :style="{ width: Math.min(100, (100 * sp.total) / ov.budget.monthly) + '%' }" />
           </div>
-          <div class="b-bar" aria-hidden="true"><span :class="{ over: budget.left < 0 }" :style="{ width: Math.min(100, (100 * budget.spent) / budget.monthly) + '%' }" /></div>
-          <p v-if="isThisMonth && budget.left < 0" class="b-sub">Over budget by {{ baht(-budget.left) }} with {{ budget.daysLeft }} days to go.</p>
-          <p v-else-if="isThisMonth && budget.daysLeft" class="b-sub">
-            {{ budget.daysLeft }} day{{ budget.daysLeft === 1 ? "" : "s" }} left ·
-            <strong>{{ baht(budget.perDayLeft ?? 0) }} a day</strong> to stay on budget
+          <p class="h-left" :class="{ over: ov.budget.left < 0 }">
+            <strong>{{ baht0(Math.abs(ov.budget.left)) }}</strong>
+            {{ ov.budget.left < 0 ? "over your" : "not spent of your" }} {{ baht0(ov.budget.monthly) }} budget
           </p>
-          <p class="b-note">Leaves out business costs, money sent abroad, loans and money passed on for family.</p>
+          <p v-if="isThisMonth && ov.budget.perDayLeft !== null && ov.budget.left >= 0" class="h-sub">
+            Keep to <strong>{{ baht0(ov.budget.perDayLeft) }} a day</strong> for the {{ ov.pace.daysLeft }} day{{ ov.pace.daysLeft === 1 ? "" : "s" }} left.
+          </p>
         </template>
-        <p v-else-if="!editBudget" class="muted">Set a monthly budget to see what's left each day.</p>
+        <p v-else class="h-sub muted">Set a budget to see how much you haven't spent.</p>
+
+        <dl class="stats">
+          <div>
+            <dt>Last 7 days</dt>
+            <dd>{{ baht0(ov?.pace.last7PerDay ?? 0) }}<small> a day</small></dd>
+            <p v-if="paceChange" class="delta" :class="paceChange.down ? 'good' : 'bad'">
+              {{ paceChange.down ? "↓" : "↑" }} {{ paceChange.pct }}% vs {{ baht0(ov!.pace.earlierPerDay!) }} before
+            </p>
+          </div>
+          <div v-if="isThisMonth">
+            <dt>Month at this pace</dt>
+            <dd>{{ baht0(ov?.pace.projected ?? 0) }}</dd>
+            <p v-if="ov?.budget" class="delta" :class="ov.budget.projectedLeft >= 0 ? 'good' : 'bad'">
+              {{ ov.budget.projectedLeft >= 0 ? baht0(ov.budget.projectedLeft) + " under budget" : baht0(-ov.budget.projectedLeft) + " over budget" }}
+            </p>
+          </div>
+          <div v-else>
+            <dt>Wants</dt>
+            <dd>{{ baht0(sp.wants) }}</dd>
+          </div>
+          <div v-if="ov?.budget">
+            <dt>Days under {{ baht0(ov.budget.dailyTarget) }}</dt>
+            <dd>{{ ov.budget.daysUnder }}<small> of {{ ov.daysCounted }}</small></dd>
+          </div>
+          <div>
+            <dt>No-spend days</dt>
+            <dd>{{ sp.noSpendDays }}</dd>
+          </div>
+        </dl>
+        <p class="b-note">Spending leaves out business, money sent abroad, loans and family. Those are under "Other money out".</p>
       </section>
 
       <!-- One-line logging -->
@@ -73,18 +107,30 @@
         </details>
       </section>
 
-      <!-- By category -->
-      <section v-if="t.total" class="panel o5">
-        <div class="split-head"><span>Needs <strong>{{ baht(t.needs) }}</strong></span><span>Wants <strong>{{ baht(t.wants) }}</strong></span></div>
+      <!-- Where the spending went (everyday only) -->
+      <section v-if="sp.total" class="panel o5">
+        <h3>Where it went</h3>
+        <div class="split-head"><span>Needs <strong>{{ baht0(sp.needs) }}</strong></span><span>Wants <strong>{{ baht0(sp.wants) }}</strong></span></div>
         <div class="split" aria-hidden="true">
-          <span class="needs" :style="{ flexGrow: t.needs }" /><span class="wants" :style="{ flexGrow: t.wants }" />
+          <span class="needs" :style="{ flexGrow: sp.needs }" /><span class="wants" :style="{ flexGrow: sp.wants }" />
         </div>
-        <h3 style="margin-top: 18px">By category</h3>
-        <div class="rows">
-          <div v-for="c in byCat" :key="c.name" class="crow" :class="{ outside: outsideBudget.includes(c.name) }">
-            <span class="clabel"><UiIcon :name="CATEGORY_ICONS[c.name] ?? 'circle-ellipsis'" :size="15" />{{ c.name }}</span>
+        <div class="rows" style="margin-top: 14px">
+          <div v-for="c in sp.byCategory" :key="c.category" class="crow">
+            <span class="clabel"><UiIcon :name="CATEGORY_ICONS[c.category] ?? 'circle-ellipsis'" :size="15" />{{ c.category }}</span>
             <span class="track"><span class="fill" :style="{ width: (100 * c.amount) / maxCat + '%' }" /></span>
-            <span class="cnum">{{ baht(c.amount) }}</span>
+            <span class="cnum">{{ baht0(c.amount) }}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Money that went out but isn't spending -->
+      <section v-if="ov && ov.otherMoneyOut.total" class="panel other o5">
+        <div class="b-head"><h3><UiIcon name="arrow-left-right" :size="16" />Other money out</h3><strong>{{ baht0(ov.otherMoneyOut.total) }}</strong></div>
+        <p class="muted small">Left your account but isn't spending, so it's not in the numbers above.</p>
+        <div class="rows">
+          <div v-for="c in ov.otherMoneyOut.byCategory" :key="c.category" class="orow">
+            <span class="clabel"><UiIcon :name="CATEGORY_ICONS[c.category] ?? 'circle-ellipsis'" :size="15" />{{ c.category }}</span>
+            <span class="cnum">{{ baht0(c.amount) }}</span>
           </div>
         </div>
       </section>
@@ -118,17 +164,11 @@
 
     <div class="col-b">
       <!-- Month -->
-      <div class="monthbar o3">
+      <div class="monthbar o0">
         <button type="button" class="nav" aria-label="Previous month" @click="shift(-1)"><UiIcon name="chevron-left" :size="18" /></button>
         <h3>{{ monthLabel }}</h3>
         <button type="button" class="nav" aria-label="Next month" :disabled="month >= today.slice(0, 7)" @click="shift(1)"><UiIcon name="chevron-right" :size="18" /></button>
       </div>
-      <div class="tiles o3">
-        <div class="tile"><div class="v">{{ baht(t.everyday) }}</div><div class="l">Spending</div></div>
-        <div class="tile"><div class="v">{{ baht(todayTotal) }}</div><div class="l">{{ isThisMonth ? "Today" : "Per day" }}</div></div>
-        <div v-if="outsideTotal" class="tile"><div class="v">{{ baht(outsideTotal) }}</div><div class="l">Sent away (not spending)</div></div>
-      </div>
-
       <section v-if="data" class="panel o3">
         <LifeSpendChart :daily="data.daily" :expenses="rows" :outside-budget="outsideBudget" :budget="budget?.monthly ?? null"
           :big-day="data.settings.bigDay" :month="month" :today="today" />
@@ -159,7 +199,13 @@
         Nothing logged {{ isThisMonth ? "this month yet" : "this month" }}. Use Quick add, or tell Claude: <em>"Spent 142 on chicken."</em>
       </p>
       <section v-for="g in groups" :id="`day-${g.day}`" :key="g.day" class="day o7">
-        <div class="dayhead"><span>{{ dayLabel(g.day) }}</span><span>{{ baht(g.total) }}</span></div>
+        <div class="dayhead">
+          <span>{{ dayLabel(g.day) }}</span>
+          <span class="dh-r">
+            <span v-if="g.other" class="dh-other">+{{ baht0(g.other) }} other</span>
+            <span :class="{ 'dh-over': ov?.budget && g.spending > ov.budget.dailyTarget }">{{ baht(g.spending) }}</span>
+          </span>
+        </div>
         <ul>
           <li v-for="e in g.items" :key="e.id" :class="{ editing: editing?.id === e.id }">
             <button type="button" class="entry" @click="openEdit(e)">
@@ -215,6 +261,14 @@ interface SpendingData {
   settings: { monthlyBudget: number | null; bigItem: number; bigDay: number };
   toCheck: { items: Expense[]; days: { day: string; amount: number }[] };
   outsideBudget: string[];
+  overview: Overview;
+}
+interface Overview {
+  month: string; daysCounted: number; daysInMonth: number;
+  spending: { total: number; perDay: number; needs: number; wants: number; byCategory: { category: string; amount: number }[]; noSpendDays: number };
+  pace: { last7Total: number; last7PerDay: number; earlierPerDay: number | null; projected: number; daysLeft: number };
+  budget: { monthly: number; left: number; dailyTarget: number; daysUnder: number; daysOver: number; underPaceBy: number; perDayLeft: number | null; projectedLeft: number } | null;
+  otherMoneyOut: { total: number; byCategory: { category: string; amount: number }[] };
 }
 interface Recurring { id: string; amount: number; category: string; need: boolean; note: string; day_of_month: number }
 
@@ -240,33 +294,33 @@ const budget = computed(() => data.value?.budget ?? null);
 const toCheck = computed(() => data.value?.toCheck ?? { items: [], days: [] });
 const validAmount = computed(() => Number(form.amount.replace(/,/g, "")) > 0);
 const t = computed<Totals>(() => data.value?.totals.THB ?? { total: 0, needs: 0, wants: 0, everyday: 0, byCategory: {} });
-const outsideTotal = computed(() => Math.round(t.value.total - t.value.everyday));
 const isThisMonth = computed(() => month.value === today.value.slice(0, 7));
-const daysInView = computed(() => {
-  if (isThisMonth.value) return Number(today.value.slice(8, 10));
-  const [y, m] = month.value.split("-").map(Number);
-  return new Date(Date.UTC(y!, m!, 0)).getUTCDate();
+const ov = computed(() => data.value?.overview ?? null);
+const sp = computed(() => ov.value?.spending ?? { total: 0, perDay: 0, needs: 0, wants: 0, byCategory: [], noSpendDays: 0 });
+const maxCat = computed(() => Math.max(1, ...sp.value.byCategory.map((c) => c.amount)));
+/** Last 7 days against the days before, when there are enough of both to compare. */
+const paceChange = computed(() => {
+  const p = ov.value?.pace;
+  if (!p || !p.earlierPerDay || (ov.value?.daysCounted ?? 0) < 10) return null;
+  const pct = Math.round((100 * Math.abs(p.last7PerDay - p.earlierPerDay)) / p.earlierPerDay);
+  return pct ? { down: p.last7PerDay < p.earlierPerDay, pct } : null;
 });
-const todayTotal = computed(() =>
-  isThisMonth.value
-    ? rows.value.filter((e) => e.spent_on === today.value && e.currency === "THB" && !outsideBudget.value.includes(e.category)).reduce((s, e) => s + e.amount, 0)
-    : Math.round(t.value.everyday / daysInView.value),
-);
-const byCat = computed(() =>
-  Object.entries(t.value.byCategory).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount),
-);
-const maxCat = computed(() => Math.max(1, ...byCat.value.map((c) => c.amount)));
 const groups = computed(() => {
   const m = new Map<string, Expense[]>();
   for (const e of rows.value) m.set(e.spent_on, [...(m.get(e.spent_on) ?? []), e]);
+  const thb = (xs: Expense[]) => xs.filter((i) => i.currency === "THB");
   return [...m.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([day, items]) => ({
-    day, items, total: items.filter((i) => i.currency === "THB").reduce((s, i) => s + i.amount, 0),
+    day, items,
+    spending: thb(items).filter((i) => !outsideBudget.value.includes(i.category)).reduce((s, i) => s + i.amount, 0),
+    other: thb(items).filter((i) => outsideBudget.value.includes(i.category)).reduce((s, i) => s + i.amount, 0),
   }));
 });
 
 const monthLabel = computed(() =>
   new Date(month.value + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
 );
+const monthName = computed(() => new Date(month.value + "-01T00:00:00Z").toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" }));
+const baht0 = (n: number) => "฿" + Math.round(n).toLocaleString("en-US");
 const baht = (n: number) => "฿" + n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 function dayLabel(d: string) {
   if (d === today.value) return "Today";
@@ -418,12 +472,37 @@ onMounted(load);
 </script>
 
 <style scoped>
+.hero { padding: 18px; }
+.h-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.h-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #6f6f6f; font-weight: 700; }
+.bform { margin-top: 10px; }
+.h-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; }
+.h-big { font-size: 40px; font-weight: 700; letter-spacing: -0.03em; color: #111; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.h-per { font-size: 15px; color: #3c3c3a; font-weight: 600; }
+.h-left { margin: 0; font-size: 15px; color: #1a7f37; }
+.h-left strong { font-size: 17px; }
+.h-left.over { color: #b00020; }
+.h-sub { margin: 4px 0 0; font-size: 13px; color: #3c3c3a; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid #ececE8; }
+.stats > div { min-width: 0; }
+.stats dt { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: #8a8a8a; font-weight: 700; }
+.stats dd { margin: 3px 0 0; font-size: 20px; font-weight: 700; color: #111; font-variant-numeric: tabular-nums; }
+.stats dd small { font-size: 12px; font-weight: 500; color: #6f6f6f; }
+.delta { margin: 2px 0 0; font-size: 12px; font-weight: 600; }
+.delta.good { color: #1a7f37; }
+.delta.bad { color: #b00020; }
+.other .b-head strong { font-size: 16px; }
+.orow { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid #ececE8; font-size: 14px; }
+.orow:first-child { border-top: 0; }
+.dh-r { display: inline-flex; align-items: baseline; gap: 8px; }
+.dh-other { font-size: 12px; color: #9a9a96; font-weight: 500; }
+.dh-over { color: #b00020; }
 .muted { color: #8a8a8a; font-size: 13px; }
 .small { font-size: 12px; }
 .layout { display: grid; gap: 14px; }
 /* Phone: one column, panels in a useful order */
 .col-a, .col-b { display: contents; }
-.o1 { order: 1; } .o2 { order: 2; } .o3 { order: 3; } .o4 { order: 4; } .o5 { order: 5; } .o6 { order: 6; } .o7 { order: 7; }
+.o0 { order: 0; } .o1 { order: 1; } .o2 { order: 2; } .o3 { order: 3; } .o4 { order: 4; } .o5 { order: 5; } .o6 { order: 6; } .o7 { order: 7; }
 @media (min-width: 1000px) {
   .layout { grid-template-columns: 380px minmax(0, 1fr); gap: 24px; align-items: start; }
   .col-a, .col-b { display: grid; gap: 14px; align-content: start; min-width: 0; }
@@ -482,7 +561,6 @@ onMounted(load);
 .wants { background: #b3b3af; border-radius: 0 5px 5px 0; }
 .rows { display: grid; gap: 10px; }
 .crow { display: grid; grid-template-columns: 130px minmax(0, 1fr) 84px; align-items: center; gap: 10px; font-size: 13px; }
-.crow.outside { opacity: 0.55; }
 .clabel { display: flex; align-items: center; gap: 6px; color: #3c3c3a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clabel :deep(svg) { color: #8a8a8a; }
 .cnum { font-weight: 700; color: #111; text-align: right; }
@@ -501,10 +579,6 @@ onMounted(load);
 .nav { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #d9d9d5; background: #fff; width: 36px; height: 36px;
   border-radius: 50%; cursor: pointer; color: #111; }
 .nav:disabled { opacity: 0.3; cursor: default; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
-.tile { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 14px 16px; }
-.tile .v { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: #111; }
-.tile .l { margin-top: 4px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #6f6f6f; }
 
 .check { border-color: #f3c7a8; background: #fffaf6; }
 .ck { list-style: none; margin: 10px 0 0; padding: 0; display: grid; }

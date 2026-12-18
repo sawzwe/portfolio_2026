@@ -124,7 +124,9 @@ function barPath(x0: number, y0: number, w: number, h: number) {
   return `M${x0},${y0 + h}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + w - r}Q${x0 + w},${y0} ${x0 + w},${y0 + r}V${y0 + h}Z`;
 }
 
-const past = computed(() => days.value.filter((d) => d.day <= props.today));
+// Days that count toward the average: before today, plus today once something is logged
+// (same rule as the overview, so both show the same a-day number).
+const past = computed(() => days.value.filter((d) => d.day < props.today || (d.day === props.today && val(d) > 0)));
 const avg = computed(() => (past.value.length ? Math.round(past.value.reduce((s, d) => s + val(d), 0) / past.value.length) : 0));
 const bigCount = computed(() => past.value.filter((d) => val(d) >= props.bigDay).length);
 function topCats(day: string) {
