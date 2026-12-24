@@ -15,9 +15,12 @@ export default defineMcpTool({
     name: z.string().min(1).max(60).optional().describe("Short name, e.g. 'Sunscreen', 'Brush teeth'."),
     icon: z.enum(HABIT_ICONS).optional().describe("Icon for the habit. No emojis."),
     targetPerDay: z.number().int().min(1).max(10).optional().describe("Times per day that counts as done (default 1)."),
+    points: z.number().int().min(0).max(100).optional()
+      .describe("Points per tick. Daily care such as teeth or skincare 2 (default), job applications 10, a workout or a run 50. Changing it also changes past days."),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).optional().describe("Weekdays it's planned on, 1 = Monday to 7 = Sunday. [] = every day (default)."),
     active: z.boolean().optional(),
     sort: z.number().int().optional().describe("Order in the list, lowest first."),
   },
   handler: async (a) =>
-    saveHabit({ id: a.id, name: a.name, icon: a.icon, target_per_day: a.targetPerDay, active: a.active, sort: a.sort }),
+    saveHabit({ id: a.id, name: a.name, icon: a.icon, target_per_day: a.targetPerDay, points: a.points, weekdays: a.weekdays, active: a.active, sort: a.sort }),
 });

@@ -3,7 +3,7 @@
      logging, height and history on the right. Photos are in a private bucket and
      shown with links that expire after an hour. -->
 <template>
-  <div class="layout">
+  <div class="layout" :class="{ half }">
     <div class="main-col">
       <!-- Summary -->
       <div class="tiles">
@@ -11,7 +11,7 @@
           <div class="v">{{ s.weight_kg ? fmt(s.weight_kg.latest) : "–" }}<small v-if="s.weight_kg"> kg</small></div>
           <div class="l">Weight</div>
           <div v-if="s.weight_kg && s.weight_kg.firstDay !== s.weight_kg.latestDay" class="d">
-            {{ sign(s.weight_kg.change) }} kg since {{ short(s.weight_kg.firstDay) }}
+            {{ sign(s.weight_kg.change) }} since {{ short(s.weight_kg.firstDay) }}
           </div>
         </div>
         <div class="tile">
@@ -37,7 +37,7 @@
           <button v-for="m in METRIC_LIST" :key="m.key" type="button" role="tab" :aria-selected="metric === m.key"
             :class="{ on: metric === m.key, empty: !countOf(m.key) }" @click="metric = m.key">{{ m.label }}</button>
         </div>
-        <LifeLineChart v-if="data" :points="series" :label="current.label" :unit="current.unit" :today="data.today" />
+        <LifeLineChart v-if="data" :points="series" :label="current.label" :unit="current.unit" :today="today" />
       </section>
 
       <!-- Photos -->
@@ -68,7 +68,7 @@
         <div v-if="compare && shown.length > 1" class="compare">
           <div v-for="(side, i) in [cmpA, cmpB]" :key="i" class="cmp-side">
             <select v-model="cmpIds[i]" class="in" :aria-label="i ? 'After' : 'Before'">
-              <option v-for="p in shown" :key="p.id" :value="p.id">{{ short(p.day) }} {{ p.day.slice(2, 4) }} · {{ cap(p.pose) }}</option>
+              <option v-for="p in shown" :key="p.id" :value="p.id">{{ short(p.day) }} {{ p.day.slice(2, 4) }}, {{ cap(p.pose) }}</option>
             </select>
             <div class="cmp-img">
               <img v-if="side?.url" :src="side.url" :alt="`${cap(side.pose)} photo, ${long(side.day)}`" />
@@ -80,9 +80,9 @@
 
         <!-- grid -->
         <div v-else-if="shown.length" class="thumbs">
-          <button v-for="p in shown" :key="p.id" type="button" class="thumb" @click="open = p">
+          <button v-for="p in shown" :key="p.id" type="button" class="thumb" @click="open = { ...p }">
             <img v-if="p.url" :src="p.url" :alt="`${cap(p.pose)} photo, ${long(p.day)}`" loading="lazy" />
-            <span class="cap">{{ short(p.day) }} · {{ cap(p.pose) }}</span>
+            <span class="cap">{{ short(p.day) }}, {{ cap(p.pose) }}</span>
           </button>
         </div>
         <p v-else-if="!busy" class="muted">No photos yet. Take one with the guide so later ones line up.</p>
@@ -94,11 +94,11 @@
       <section class="panel">
         <h3>Log</h3>
         <form class="log" @submit.prevent="saveLog">
-          <label class="field"><span>Date</span><input v-model="form.day" type="date" class="in" :max="data?.today" @change="fillForm" /></label>
+          <label class="field"><span>Date</span><input v-model="form.day" type="date" class="in" :max="today" @change="fillForm" /></label>
           <label class="field big"><span>Weight</span>
             <div class="unit-in"><input v-model="form.values.weight_kg" class="in" inputmode="decimal" placeholder="0.0" /><em>kg</em></div>
           </label>
-          <details class="more" :open="wide">
+          <details class="more" :open="wide && !half">
             <summary>Measurements</summary>
             <div class="grid2">
               <label v-for="m in METRIC_LIST.filter((x) => x.key !== 'weight_kg')" :key="m.key" class="field">
@@ -151,7 +151,7 @@
       <div class="viewer-box">
         <img :src="open.url" :alt="`${cap(open.pose)} photo, ${long(open.day)}`" />
         <div class="viewer-bar">
-          <input type="date" class="in" :value="open.day" :max="data?.today" aria-label="Photo date" @change="(e) => patchPhoto({ day: (e.target as HTMLInputElement).value })" />
+          <input type="date" class="in" :value="open.day" :max="today" aria-label="Photo date" @change="(e) => patchPhoto({ day: (e.target as HTMLInputElement).value })" />
           <select class="in" :value="open.pose" aria-label="Pose" @change="(e) => patchPhoto({ pose: (e.target as HTMLSelectElement).value })">
             <option v-for="p in ['front', 'side', 'back', 'other']" :key="p" :value="p">{{ cap(p) }}</option>
           </select>
@@ -167,8 +167,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { BODY_HOW } from "#shared/closet";
+import { livePhoto, useBangkokToday, useLifeTab } from "~/composables/useLifeQuery";
 
 const METRIC_LIST = [
   { key: "weight_kg", label: "Weight", unit: "kg" },
@@ -189,15 +190,18 @@ const METRIC_LIST = [
 type MetricKey = (typeof METRIC_LIST)[number]["key"];
 
 interface Log { day: string; note: string; [k: string]: number | null | string | undefined }
-interface Photo { id: string; day: string; pose: string; url?: string; created_at: string }
+interface Photo { id: string; day: string; pose: string; url?: string; urlAt?: number; created_at: string }
 interface Sum { latest: number; latestDay: string; first: number; firstDay: string; change: number }
 interface BodyData {
   today: string; heightCm: number | null; bmi: { value: number; category: string } | null;
   summary: Partial<Record<MetricKey, Sum>>; logs: Log[]; photos: Photo[];
 }
 
+/** Beside the workouts on a computer, so in one column. */
+defineProps<{ half?: boolean }>();
 const emit = defineEmits<{ (e: "error", t: string): void; (e: "message", t: string): void }>();
-const data = ref<BodyData | null>(null);
+const { data, send, refresh, alsoRefresh } = useLifeTab<BodyData>("growth", (m) => emit("error", m));
+const today = useBangkokToday();
 const metric = ref<MetricKey>("weight_kg");
 const form = reactive({ day: "", values: {} as Record<string, string>, note: "" });
 const height = ref("");
@@ -214,7 +218,7 @@ const s = computed(() => data.value?.summary ?? {});
 const logs = computed(() => data.value?.logs ?? []);
 // Newest first.
 const photos = computed(() =>
-  [...(data.value?.photos ?? [])].sort((a, b) => (a.day === b.day ? (a.created_at < b.created_at ? 1 : -1) : a.day < b.day ? 1 : -1)),
+  (data.value?.photos ?? []).map(livePhoto).sort((a, b) => (a.day === b.day ? (a.created_at < b.created_at ? 1 : -1) : a.day < b.day ? 1 : -1)),
 );
 const current = computed(() => METRIC_LIST.find((m) => m.key === metric.value)!);
 const series = computed(() =>
@@ -238,21 +242,36 @@ function toggleCompare() {
   }
 }
 
-const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString("en-US", { maximumFractionDigits: 1 });
+const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const sign = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "±") + fmt(Math.abs(v));
 const cap = (p: string) => p[0]!.toUpperCase() + p.slice(1);
 const short = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const long = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 function summaryLine(l: Log) {
   const parts = METRIC_LIST.filter((m) => typeof l[m.key] === "number").map((m) => `${m.label} ${fmt(l[m.key] as number)}${m.unit === "%" ? "%" : " " + m.unit}`);
-  return parts.join(" · ") || l.note;
+  return parts.join(", ") || l.note;
 }
 
+// What the form was filled with. A box he hasn't typed in follows new data; one he has is left alone.
+let filled = { values: {} as Record<string, string>, note: "", height: "" };
+function logged(day: string) {
+  const l = logs.value.find((x) => x.day === day);
+  const values: Record<string, string> = {};
+  for (const m of METRIC_LIST) values[m.key] = typeof l?.[m.key] === "number" ? String(l[m.key]) : "";
+  return { values, note: l?.note ?? "" };
+}
 function fillForm() {
-  const l = logs.value.find((x) => x.day === form.day);
-  form.values = {};
-  for (const m of METRIC_LIST) form.values[m.key] = typeof l?.[m.key] === "number" ? String(l[m.key]) : "";
-  form.note = l?.note ?? "";
+  const now = logged(form.day);
+  form.values = { ...now.values };
+  form.note = now.note;
+  filled = { ...filled, ...now };
+}
+function followData() {
+  const now = { ...logged(form.day), height: data.value?.heightCm ? String(data.value.heightCm) : "" };
+  for (const m of METRIC_LIST) if ((form.values[m.key] ?? "") === (filled.values[m.key] ?? "")) form.values[m.key] = now.values[m.key]!;
+  if (form.note === filled.note) form.note = now.note;
+  if (height.value === filled.height) height.value = now.height;
+  filled = now;
 }
 function edit(day: string) {
   form.day = day;
@@ -260,15 +279,25 @@ function edit(day: string) {
   if (!wide.value) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
 }
 
+const pickMetric = () => {
+  if (!countOf(metric.value)) metric.value = (METRIC_LIST.find((m) => countOf(m.key))?.key ?? "weight_kg") as MetricKey;
+};
+form.day = today.value;
+watch(data, (d, before) => {
+  if (!d) return;
+  followData();
+  if (!before) pickMetric();
+}, { immediate: true });
+// Past midnight with today's date in the form and nothing typed: move to the new day.
+watch(today, (now, before) => {
+  if (form.day !== before || form.note !== filled.note || METRIC_LIST.some((m) => (form.values[m.key] ?? "") !== (filled.values[m.key] ?? ""))) return;
+  form.day = now;
+  fillForm();
+});
+
 async function load() {
-  try {
-    data.value = await $fetch<BodyData>("/api/admin/life/body");
-    if (!form.day) { form.day = data.value.today; fillForm(); }
-    height.value = data.value.heightCm ? String(data.value.heightCm) : "";
-    if (!countOf(metric.value)) metric.value = (METRIC_LIST.find((m) => countOf(m.key))?.key ?? "weight_kg") as MetricKey;
-  } catch (e) {
-    emit("error", errText(e));
-  }
+  await refresh();
+  pickMetric();
 }
 
 async function saveLog() {
@@ -279,8 +308,10 @@ async function saveLog() {
     if (raw !== "" && !Number.isFinite(values[m.key])) return emit("error", `${m.label} isn't a number.`);
   }
   try {
-    await $fetch("/api/admin/life/body/log", { method: "POST", body: { day: form.day, values, note: form.note } });
+    await send("/api/admin/life/body/log", { method: "POST", body: { day: form.day, values, note: form.note } });
     emit("message", `Saved ${long(form.day)}.`);
+    filled = { ...filled, values: { ...form.values }, note: form.note };
+    alsoRefresh("closet"); // it compares clothes with these
     await load();
   } catch (e) {
     emit("error", errText(e));
@@ -289,7 +320,8 @@ async function saveLog() {
 async function removeLog(day: string) {
   if (!confirm(`Delete everything logged on ${long(day)}?`)) return;
   try {
-    await $fetch(`/api/admin/life/body/log/${day}`, { method: "DELETE" });
+    await send(`/api/admin/life/body/log/${day}`, { method: "DELETE" });
+    alsoRefresh("closet");
     await load();
     if (form.day === day) fillForm();
   } catch (e) {
@@ -299,8 +331,10 @@ async function removeLog(day: string) {
 async function saveHeight() {
   const v = Number(height.value.replace(",", "."));
   try {
-    await $fetch("/api/admin/life/body/settings", { method: "POST", body: { heightCm: v } });
+    await send("/api/admin/life/body/settings", { method: "POST", body: { heightCm: v } });
     emit("message", "Height saved.");
+    filled = { ...filled, height: height.value };
+    alsoRefresh("closet");
     await load();
   } catch (e) {
     emit("error", errText(e));
@@ -311,9 +345,9 @@ async function saveHeight() {
 async function sendPhoto(blob: Blob, w: number, h: number, pose: string) {
   busy.value = true;
   try {
-    await $fetch("/api/admin/life/body/photos", {
+    await send("/api/admin/life/body/photos", {
       method: "POST", body: blob, headers: { "content-type": "image/jpeg" },
-      query: { day: data.value?.today, pose, w, h },
+      query: { day: today.value, pose, w, h },
     });
     emit("message", "Photo saved.");
     await load();
@@ -351,8 +385,8 @@ async function upload(e: Event) {
 async function patchPhoto(patch: { day?: string; pose?: string }) {
   if (!open.value) return;
   try {
-    await $fetch(`/api/admin/life/body/photos/${open.value.id}`, { method: "PATCH", body: patch });
-    Object.assign(open.value, patch);
+    await send(`/api/admin/life/body/photos/${open.value.id}`, { method: "PATCH", body: patch });
+    if (open.value) Object.assign(open.value, patch);
     await load();
   } catch (e) {
     emit("error", errText(e));
@@ -361,7 +395,7 @@ async function patchPhoto(patch: { day?: string; pose?: string }) {
 async function removePhoto(p: Photo) {
   if (!confirm(`Delete this photo from ${long(p.day)}? This can't be undone.`)) return;
   try {
-    await $fetch(`/api/admin/life/body/photos/${p.id}`, { method: "DELETE" });
+    await send(`/api/admin/life/body/photos/${p.id}`, { method: "DELETE" });
     open.value = null;
     await load();
   } catch (e) {
@@ -380,94 +414,96 @@ onMounted(() => {
   mq = window.matchMedia("(min-width: 1000px)");
   onMq();
   mq.addEventListener("change", onMq);
-  load();
 });
 onBeforeUnmount(() => mq?.removeEventListener("change", onMq));
 </script>
 
 <style scoped>
-.muted { color: #8a8a8a; font-size: 13px; }
+.muted { color: var(--lf-sec); font-size: 13px; }
 .small { font-size: 12px; margin: 10px 0 0; line-height: 1.5; }
-.layout { display: grid; gap: 14px; }
-.main-col, .side-col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.layout { display: grid; gap: 20px; }
+.main-col, .side-col { display: grid; gap: 20px; align-content: start; min-width: 0; }
 @media (min-width: 1000px) {
-  .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; align-items: start; }
+  .layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
 }
-.panel { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 16px; min-width: 0; }
-.panel h3 { margin: 0 0 12px; font-size: 14px; font-weight: 700; }
+.panel { background: #fff; border-radius: var(--lf-r, 24px); padding: 20px; min-width: 0; }
+.panel h3 { margin: 0 0 12px; font-size: 17px; line-height: 22px; font-weight: 600; }
 
-.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 @media (min-width: 700px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
-.tile { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 14px 16px; min-width: 0; }
-.tile .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #111; }
-.tile .v small { font-size: 14px; font-weight: 600; color: #6f6f6f; }
-.tile .l { margin-top: 4px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #6f6f6f; }
-.tile .d { margin-top: 4px; font-size: 12px; color: #8a8a8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile { background: #fff; border-radius: var(--lf-r, 24px); padding: 20px; min-width: 0; }
+.tile .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--lf-ink); }
+.tile .v small { font-size: 14px; font-weight: 600; color: var(--lf-sec); }
+.tile .l { margin-top: 4px; font-size: 13px; color: var(--lf-sec); }
+.tile .d { margin-top: 4px; font-size: 13px; color: var(--lf-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .metrics { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; }
 .metrics::-webkit-scrollbar { display: none; }
 .how-list { margin-top: 12px; font-size: 13px; }
-.how-list summary { cursor: pointer; color: #6f6f6f; }
+.how-list summary { cursor: pointer; color: var(--lf-sec); }
 .how-list dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 8px 0 0; }
-.how-list dt { font-weight: 700; color: #111; font-size: 12px; }
-.how-list dd { margin: 0; color: #3c3c3a; font-size: 12px; line-height: 1.45; }
+.how-list dt { font-weight: 700; color: var(--lf-ink); font-size: 12px; }
+.how-list dd { margin: 0; color: var(--lf-ink); font-size: 12px; line-height: 1.45; }
 @media (min-width: 1000px) { .metrics { flex-wrap: wrap; } }
-.metrics button { flex: none; border: 1px solid #d9d9d5; background: #fff; color: #3c3c3a; border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
-.metrics button.empty { color: #b3b3af; }
-.metrics button.on { background: #111; border-color: #111; color: #fff; }
+.metrics button { flex: none; border: 1px solid var(--lf-edge); background: #fff; color: var(--lf-ink); border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.metrics button.empty { color: var(--lf-sec); }
+.metrics button.on { background: var(--lf-tint); border-color: var(--lf-tint); color: #fff; }
 
 .ph-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .ph-head h3 { margin: 0; }
 .ph-actions { display: flex; gap: 8px; }
 .ph-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-.seg { display: inline-flex; border: 1px solid #d9d9d5; border-radius: 99px; padding: 2px; background: #fff; }
-.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 99px; font-size: 13px; color: #6f6f6f; cursor: pointer; }
-.seg button.on { background: #111; color: #fff; }
-.link-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d9d9d5; background: #fff; border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: #3c3c3a; }
-.link-btn.on { border-color: #111; color: #111; }
+.seg { display: inline-flex; border: 1px solid var(--lf-edge); border-radius: 99px; padding: 2px; background: #fff; }
+.seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 99px; font-size: 13px; color: var(--lf-sec); cursor: pointer; }
+.seg button.on { background: var(--lf-tint); color: #fff; }
+.link-btn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--lf-edge); background: #fff; border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--lf-ink); }
+.link-btn.on { border-color: var(--lf-tint); color: var(--lf-ink); }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
-.thumb { position: relative; padding: 0; border: 0; border-radius: 10px; overflow: hidden; aspect-ratio: 3 / 4; background: #f0f0ec; cursor: pointer; }
+.thumb { position: relative; padding: 0; border: 0; border-radius: 10px; overflow: hidden; aspect-ratio: 3 / 4; background: var(--lf-bg); cursor: pointer; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumb .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 8px 6px; font-size: 11px; color: #fff; text-align: left;
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.6)); }
 .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .cmp-side { display: grid; gap: 8px; min-width: 0; }
-.cmp-img { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: #f0f0ec; }
+.cmp-img { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: var(--lf-bg); }
 .cmp-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cmp-grid { position: absolute; inset: 0; pointer-events: none;
   background-image: linear-gradient(rgba(255, 255, 255, 0.55) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.35) 1px, transparent 1px);
   background-size: 100% 10%, 25% 100%; }
-.grid-toggle { grid-column: 1 / -1; font-size: 13px; color: #3c3c3a; display: flex; align-items: center; gap: 8px; }
+.grid-toggle { grid-column: 1 / -1; font-size: 13px; color: var(--lf-ink); display: flex; align-items: center; gap: 8px; }
 
 .log { display: grid; gap: 12px; }
-.field { display: grid; gap: 4px; font-size: 12px; color: #6f6f6f; min-width: 0; }
+.field { display: grid; gap: 4px; font-size: 12px; color: var(--lf-sec); min-width: 0; }
 .field.big .in { font-size: 22px; font-weight: 700; }
 .unit-in { position: relative; display: flex; align-items: center; }
 .unit-in .in { width: 100%; padding-right: 40px; }
-.unit-in em { position: absolute; right: 12px; font-style: normal; font-size: 13px; color: #8a8a8a; pointer-events: none; }
-.more summary { cursor: pointer; font-size: 13px; color: #3c3c3a; font-weight: 600; margin-bottom: 10px; }
+.unit-in em { position: absolute; right: 12px; font-style: normal; font-size: 13px; color: var(--lf-sec); pointer-events: none; }
+.more summary { cursor: pointer; font-size: 13px; color: var(--lf-ink); font-weight: 600; margin-bottom: 10px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.in { font-size: 16px; padding: 10px 12px; border: 1px solid #d9d9d5; border-radius: 10px; background: #fff; min-width: 0; box-sizing: border-box; }
+.in { font-size: 16px; height: 48px; padding: 0 12px; border: 1px solid var(--lf-edge); border-radius: 12px; background: #fff; min-width: 0; box-sizing: border-box; }
 .row { display: flex; gap: 8px; }
 .grow { flex: 1; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: #111; color: #fff; font-weight: 700;
-  font-size: 13px; padding: 10px 16px; border-radius: 99px; cursor: pointer; }
-.btn.full { width: 100%; padding: 12px; font-size: 14px; }
-.ghost-btn { background: #fff; color: #111; border: 1px solid #d9d9d5; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: var(--lf-tint); color: #fff; font-weight: 600;
+  font-size: 15px; min-height: 44px; padding: 0 18px; border-radius: 99px; cursor: pointer; }
+.btn.full { width: 100%; min-height: 50px; font-size: 17px; }
+.ghost-btn { background: #fff; color: var(--lf-ink); border: 1px solid var(--lf-edge); }
 .hist { list-style: none; margin: 0; padding: 0; display: grid; }
-.hist li { display: flex; align-items: center; gap: 6px; border-top: 1px solid #efefeb; }
+.hist li { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--lf-line); }
 .hist li:first-child { border-top: 0; }
 .hist-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 8px; text-align: left; border: 0; background: none;
   padding: 9px 0; cursor: pointer; font-size: 13px; }
-.hd { font-weight: 700; color: #111; }
-.hv { color: #6f6f6f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.x { border: 0; background: none; color: #b3b3af; cursor: pointer; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
+.hd { font-weight: 700; color: var(--lf-ink); }
+.hv { color: var(--lf-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.x { border: 0; background: none; color: var(--lf-sec); cursor: pointer; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; }
 
 .viewer { position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .viewer-box { max-width: min(560px, 100%); width: 100%; display: grid; gap: 10px; }
 .viewer-box img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 12px; background: #000; }
 .viewer-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: #fff; border-radius: 12px; padding: 10px; }
 .link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; font-size: 13px; }
-.danger { color: #b00020; }
+.danger { color: var(--lf-red); }
 .viewer-bar .btn { margin-left: auto; }
+.half.layout { grid-template-columns: minmax(0, 1fr); }
+.half .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1160px) { .half .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .half .tile { padding: 20px 16px; } }
 </style>

@@ -1,46 +1,52 @@
-<!-- pages/admin/life.vue — Saw's private life log: habits, spending, growth (body), workout plans and closet.
-     Behind the admin sign-in (supabase redirect) and the admin email check on
-     every API call. Uses the shared admin navigation (AdminShell). -->
+<!-- pages/admin/life.vue — Saw's private life app. Behind the admin sign-in (supabase redirect) and the admin email
+     check on every API call.
+     On a phone: four tabs, Today, Money, Body and Goals, with workouts, measurements and the habits history under them.
+     On a computer: one dashboard, and each of its cards opens a full page. -->
 <template>
-  <AdminShell :active="ACTIVE[tab]" :kicker="dateLabel" narrow>
-    <p v-if="banner" class="banner ok">{{ banner }}</p>
-    <p v-if="errorMsg" class="banner err" @click="errorMsg = ''">{{ errorMsg }}</p>
-    <LifeHabits v-if="tab === 'habits'" @error="fail" />
-    <LifeSpending v-else-if="tab === 'spending'" @error="fail" @message="flash" />
-    <LifeGrowth v-else-if="tab === 'growth'" @error="fail" @message="flash" />
-    <LifeWorkout v-else-if="tab === 'workout'" @error="fail" @message="flash" />
-    <LifeCloset v-else @error="fail" @message="flash" />
-  </AdminShell>
+  <LifeShell app="life" :title="wide && tab === 'today' ? weekday : page.title" :sub="wide && tab === 'today' ? date : ''" :back="tab === 'today' ? undefined : '/admin/life'">
+    <template #phone-top><LifeTop :title="page.title || weekday" :back="page.back" app="life" /></template>
+    <p v-if="note" class="lf-toast" :class="{ bad: note.bad }" :role="note.bad ? 'alert' : 'status'" @click="note = null">{{ note.text }}</p>
+    <component :is="(wide && page.wide) || page.view" :key="tab" @error="(m: string) => say(m, true)" @message="(m: string) => say(m)" />
+    <template #phone-bottom><LifeTabs :active="page.back ?? tab" /></template>
+  </LifeShell>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, watch, type Component } from "vue";
+import { LifeBody, LifeBodyWide, LifeDashboard, LifeGrowth, LifeHabits, LifeSpending, LifeToday, LifeWants, LifeWorkout } from "#components";
+import { useBangkokToday } from "~/composables/useLifeQuery";
+import { useToast } from "~/composables/useToast";
+import { useWide } from "~/composables/useWide";
 
 definePageMeta({ layout: false });
 useHead({ title: "Life" });
 
+/** `back`: the phone tab a page belongs to. `wide`: what a computer shows instead. */
+interface Page { title: string; view: Component; wide?: Component; back?: "today" | "body" }
+const PAGES: Record<string, Page> = {
+  today: { title: "", view: LifeToday, wide: LifeDashboard },
+  spending: { title: "Money", view: LifeSpending },
+  body: { title: "Body", view: LifeBody, wide: LifeBodyWide },
+  goals: { title: "Goals", view: LifeWants },
+  habits: { title: "Habits", view: LifeHabits, back: "today" },
+  workout: { title: "Workouts", view: LifeWorkout, wide: LifeBodyWide, back: "body" },
+  growth: { title: "Measurements", view: LifeGrowth, wide: LifeBodyWide, back: "body" },
+};
+const wide = useWide();
 const route = useRoute();
-const ACTIVE: Record<string, string> = { habits: "Habits", spending: "Spending", growth: "Growth", workout: "Workout", closet: "Closet" };
-const tab = computed(() => (Object.hasOwn(ACTIVE, String(route.query.tab)) ? String(route.query.tab) : "habits"));
+const tab = computed(() => (Object.hasOwn(PAGES, String(route.query.tab)) ? String(route.query.tab) : "today"));
+const page = computed(() => {
+  const p = PAGES[tab.value]!;
+  return wide.value && p.back === "body" ? { ...p, title: "Body" } : p;
+});
+// The closet used to be a tab here.
+if (route.query.tab === "closet") await navigateTo("/admin/closet", { replace: true });
 
-const dateLabel = computed(() =>
-  new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Bangkok" }),
-);
+const today = useBangkokToday(); // follows midnight while the app stays open
+const label = (o: Intl.DateTimeFormatOptions) => new Date(today.value + "T00:00:00Z").toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
+const weekday = computed(() => label({ weekday: "long" }));
+const date = computed(() => label({ day: "numeric", month: "long", year: "numeric" }));
 
-const banner = ref("");
-const errorMsg = ref("");
-function flash(m: string) {
-  banner.value = m;
-  errorMsg.value = "";
-  setTimeout(() => (banner.value = ""), 2200);
-}
-function fail(m: string) {
-  errorMsg.value = m;
-}
+const { note, say } = useToast();
+watch(tab, () => window.scrollTo(0, 0), { flush: "post" }); // a new page starts at the top
 </script>
-
-<style scoped>
-.banner { font-size: 13px; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; }
-.banner.ok { color: #1a7f37; background: #eef7f0; }
-.banner.err { color: #b00020; background: #fdf0f2; cursor: pointer; }
-</style>

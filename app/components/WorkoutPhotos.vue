@@ -33,7 +33,7 @@ const ratio = computed(() => (props.size === "thumb" ? "1 / 1" : "3 / 2"));
 </script>
 
 <style scoped>
-.ph { position: relative; overflow: hidden; background: #f3f3f0; border-radius: 12px; width: 100%; }
+.ph { position: relative; overflow: hidden; background: var(--lf-bg); border-radius: 12px; width: 100%; }
 .ph.thumb { width: 52px; border-radius: 10px; flex: none; }
 .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; }
 .ph:not(.thumb) img { object-fit: contain; background: #fff; }
@@ -41,5 +41,5 @@ const ratio = computed(() => (props.size === "thumb" ? "1 / 1" : "3 / 2"));
 .ph.anim .b { animation: swap 2s steps(1, end) infinite; }
 @keyframes swap { 0% { opacity: 0; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ph.anim .b { animation-duration: 6s; } }
-.none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: #9a9a96; font-size: 13px; }
+.none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--lf-sec); font-size: 13px; }
 </style>

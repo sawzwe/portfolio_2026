@@ -26,6 +26,8 @@ export default defineMcpTool({
         name: h.name,
         icon: h.icon,
         targetPerDay: h.target_per_day,
+        points: h.points,
+        weekdays: h.weekdays,
         active: h.active,
         today: h.today,
         doneToday: h.doneToday,

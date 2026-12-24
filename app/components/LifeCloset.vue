@@ -40,7 +40,7 @@
       <div v-else-if="shown.length" class="grid">
         <button v-for="i in shown" :key="i.id" type="button" class="card" :class="{ gone: i.status !== 'have' }" @click="openItem(i)">
           <div class="ph">
-            <img v-if="cover(i)" :src="cover(i)!.url" :alt="i.name" loading="lazy" :class="{ cut: isCut(cover(i)!) }" />
+            <img v-if="cover(i)?.url" :src="cover(i)!.url" :alt="i.name" loading="lazy" :class="{ cut: isCut(cover(i)!) }" />
             <UiIcon v-else name="shirt" :size="30" />
             <span v-if="i.favorite" class="fav" aria-label="Favorite fit"><UiIcon name="star" :size="14" /></span>
             <span v-if="i.status !== 'have'" class="st">{{ cap(i.status) }}</span>
@@ -48,7 +48,7 @@
           <div class="cn">{{ i.name }}</div>
           <div class="cs">
             <span v-if="i.size_label" class="size">{{ i.size_label }}</span>
-            <span>{{ [i.brand, i.category].filter(Boolean).join(" · ") }}</span>
+            <span>{{ [i.brand, i.category].filter(Boolean).join(", ") }}</span>
           </div>
         </button>
       </div>
@@ -263,14 +263,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { removeBg } from "~/utils/cutout";
+import { livePhoto, useBangkokToday, useLifeTab } from "~/composables/useLifeQuery";
 import {
   CLOSET_CATEGORIES, CUTS, FITS, GARMENT_FIELDS, HAS_CUT, PHOTO_KINDS, SAME_CM, STATUSES, diff, ease, verdict,
   type ClosetCategory, type GarmentField,
 } from "#shared/closet";
 
-interface Photo { id: string; kind: string; path: string; url?: string }
+interface Photo { id: string; kind: string; path: string; url?: string; urlAt?: number }
 interface Item {
   id: string; name: string; category: ClosetCategory; brand: string; size_label: string; color: string; fit: string | null;
   cut: string | null; fold_to_fold: boolean;
@@ -287,10 +288,10 @@ interface SheetPhoto { key: string; kind: string; url: string; id?: string; blob
 
 const emit = defineEmits<{ (e: "error", text: string): void; (e: "message", text: string): void }>();
 
-const items = ref<Item[]>([]);
-const body = ref<Record<string, number>>({});
-const todayStr = ref("");
-const loading = ref(true);
+const { data, loading, send, refresh } = useLifeTab<{ items: Item[]; body: Record<string, number>; today: string }>("closet", (m) => emit("error", m));
+const items = computed<Item[]>(() => (data.value?.items ?? []).map((i) => ({ ...i, photos: i.photos?.map(livePhoto) })));
+const body = computed<Record<string, number>>(() => data.value?.body ?? {});
+const todayStr = useBangkokToday();
 const q = ref("");
 const filter = ref("all");
 const sheet = ref<Sheet | null>(null);
@@ -385,6 +386,19 @@ function blank(): Sheet {
     status: "have", favorite: false, notes: "", m: {}, photos: [],
   };
 }
+const copyPhotos = (i: Item): Photo[] => (i.photos ?? []).map((p) => ({ ...p }));
+let asOpened = "";
+// A piece opened from the saved copy, and the real one arrives: show that, unless he has started typing.
+watch(items, () => {
+  const s = sheet.value;
+  const now = s?.id ? items.value.find((i) => i.id === s.id) : undefined;
+  if (!s || !now || saving.value) return;
+  if (JSON.stringify(s) === asOpened && !pending.value.length && !job.value) {
+    const help = helpKey.value;
+    openItem(now);
+    helpKey.value = help;
+  } else for (const p of s.photos) p.url ??= now.photos?.find((x) => x.id === p.id)?.url;
+});
 function openNew() {
   pending.value = [];
   helpKey.value = "";
@@ -398,8 +412,9 @@ function openItem(i: Item) {
     cut: i.cut ?? "", fold_to_fold: i.fold_to_fold ?? true,
     price: i.price ?? "", currency: i.currency, bought_from: i.bought_from, bought_on: i.bought_on ?? "", return_by: i.return_by ?? "",
     status: i.status, favorite: i.favorite, notes: i.notes,
-    m: Object.fromEntries(Object.entries(i.measurements).map(([k, v]) => [k, String(v)])), photos: [...(i.photos ?? [])],
+    m: Object.fromEntries(Object.entries(i.measurements).map(([k, v]) => [k, String(v)])), photos: copyPhotos(i),
   };
+  asOpened = JSON.stringify(sheet.value);
 }
 function closeSheet() {
   if (job.value) { job.value.skipped = true; URL.revokeObjectURL(job.value.url); job.value = null; }
@@ -423,18 +438,22 @@ async function saveSheet() {
   if (String(s.price ?? "").trim() !== "" && price === null) return emit("error", "Price must be a number.");
   saving.value = true;
   try {
-    const saved = await $fetch<Item>("/api/admin/life/closet", {
-      method: "POST",
-      body: {
-        id: s.id, name: s.name.trim(), category: s.category, brand: s.brand, size_label: s.size_label, color: s.color,
-        fit: s.fit || null, cut: HAS_CUT.includes(s.category) ? s.cut || null : null, fold_to_fold: s.fold_to_fold, price, currency: s.currency, bought_from: s.bought_from, bought_on: s.bought_on || null,
-        return_by: s.return_by || null, status: s.status, favorite: s.favorite, notes: s.notes, measurements,
-      },
-    });
+    const all = {
+      name: s.name.trim(), category: s.category, brand: s.brand, size_label: s.size_label, color: s.color,
+      fit: s.fit || null, cut: HAS_CUT.includes(s.category) ? s.cut || null : null, fold_to_fold: s.fold_to_fold, price, currency: s.currency, bought_from: s.bought_from, bought_on: s.bought_on || null,
+      return_by: s.return_by || null, status: s.status, favorite: s.favorite, notes: s.notes, measurements,
+    };
+    // Changing a piece sends only what he changed, so a newer value saved elsewhere isn't put back.
+    // A new category changes which fields apply, so then everything goes.
+    const was = s.id ? (JSON.parse(asOpened) as Record<string, unknown>) : null;
+    const now = JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
+    const same = (k: string) => { const f = k === "measurements" ? "m" : k; return JSON.stringify(now[f]) === JSON.stringify(was?.[f]); };
+    const body = was && was.category === s.category ? Object.fromEntries(Object.entries(all).filter(([k]) => !same(k))) : all;
+    const saved = await send<Item>("/api/admin/life/closet", { method: "POST", body: { id: s.id, ...body } });
     for (const p of pending.value) await sendPhoto(saved.id, p);
     emit("message", s.id ? "Saved." : `Added ${saved.name}.`);
     closeSheet();
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   } finally {
@@ -446,10 +465,10 @@ async function removeItem() {
   const s = sheet.value;
   if (!s?.id || !confirm(`Delete "${s.name}" and its photos? This can't be undone.`)) return;
   try {
-    await $fetch(`/api/admin/life/closet/${s.id}`, { method: "DELETE" });
+    await send(`/api/admin/life/closet/${s.id}`, { method: "DELETE" });
     emit("message", "Deleted.");
     closeSheet();
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
@@ -519,9 +538,9 @@ async function addPhoto(img: { blob: Blob; w: number; h: number }, kind: string,
     if (sheet.value.id) {
       const saved = await sendPhoto(sheet.value.id, p);
       URL.revokeObjectURL(p.url);
-      await load();
+      await refresh();
       const fresh = items.value.find((i) => i.id === sheet.value?.id);
-      if (fresh && sheet.value) sheet.value.photos = [...(fresh.photos ?? [])];
+      if (fresh && sheet.value) sheet.value.photos = copyPhotos(fresh);
       else if (sheet.value) sheet.value.photos.push(saved);
     } else pending.value.push(p);
   } catch (err) {
@@ -532,7 +551,7 @@ async function addPhoto(img: { blob: Blob; w: number; h: number }, kind: string,
   }
 }
 async function sendPhoto(itemId: string, p: SheetPhoto) {
-  return $fetch<Photo>(`/api/admin/life/closet/${itemId}/photos`, {
+  return send<Photo>(`/api/admin/life/closet/${itemId}/photos`, {
     method: "POST", body: p.blob, headers: { "content-type": p.blob?.type || "image/jpeg" }, query: { kind: p.kind, w: p.w, h: p.h },
   });
 }
@@ -556,10 +575,10 @@ async function cutExisting(p: SheetPhoto) {
     const src = await (await fetch(p.url)).blob();
     const img = await removeBg(src, (t) => (busyText.value = t));
     await sendPhoto(itemId, { key: "cut", kind: p.kind, url: "", ...img, cut: true });
-    await $fetch(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
-    await load();
+    await send(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
+    await refresh();
     const fresh = items.value.find((i) => i.id === itemId);
-    if (fresh && sheet.value?.id === itemId) sheet.value.photos = [...(fresh.photos ?? [])];
+    if (fresh && sheet.value?.id === itemId) sheet.value.photos = copyPhotos(fresh);
   } catch (err) {
     emit("error", `Couldn't remove the background: ${errText(err)}`);
   } finally {
@@ -575,10 +594,10 @@ async function setKind(p: SheetPhoto, kind: string) {
     return;
   }
   try {
-    await $fetch(`/api/admin/life/closet/photos/${p.id}`, { method: "PATCH", body: { kind } });
+    await send(`/api/admin/life/closet/photos/${p.id}`, { method: "PATCH", body: { kind } });
     const ph = sheet.value?.photos.find((x) => x.id === p.id);
     if (ph) ph.kind = kind;
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
@@ -591,27 +610,15 @@ async function removePhoto(p: SheetPhoto) {
   }
   if (!confirm("Delete this photo?")) return;
   try {
-    await $fetch(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
+    await send(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
     if (sheet.value) sheet.value.photos = sheet.value.photos.filter((x) => x.id !== p.id);
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
 }
 
 // ---------- load + format ----------
-async function load() {
-  try {
-    const r = await $fetch<{ items: Item[]; body: Record<string, number>; today: string }>("/api/admin/life/closet");
-    items.value = r.items;
-    body.value = r.body;
-    todayStr.value = r.today;
-  } catch (e) {
-    emit("error", errText(e));
-  } finally {
-    loading.value = false;
-  }
-}
 const cover = (i: Item) => i.photos?.find((p) => p.kind === "front") ?? i.photos?.[0];
 const isCut = (p: Photo) => p.path?.endsWith(".png");
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -628,7 +635,7 @@ function returnLabel(d: string) {
   const n = daysLeft(d);
   const date = new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
   if (n < 0) return `${date} (passed)`;
-  return n === 0 ? `${date} · today` : n === 1 ? `${date} · tomorrow` : `${date} · ${n} days`;
+  return n === 0 ? `${date}, today` : n === 1 ? `${date}, tomorrow` : `${date}, ${n} days`;
 }
 // Hand measuring is good to ±1–2 cm, so anything within SAME_CM reads as the same.
 const diffText = (d: number) => (Math.abs(d) <= SAME_CM ? (Math.abs(d) < 0.05 ? "same" : `about the same (${d > 0 ? "+" : "−"}${Math.abs(d)})`) : `${d > 0 ? "+" : "−"}${Math.abs(d)} cm`);
@@ -638,41 +645,39 @@ function errText(e: unknown) {
   const d = (e as { data?: { message?: string } })?.data;
   return d?.message || (e instanceof Error ? e.message : String(e));
 }
-
-onMounted(load);
 </script>
 
 <style scoped>
-.muted { color: #8a8a8a; font-size: 13px; }
+.muted { color: var(--lf-sec); font-size: 13px; }
 .small { font-size: 12px; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.main-col, .side-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.main-col, .side-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; min-width: 0; }
 @media (min-width: 1000px) {
-  .layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+  .layout { grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
   .side-col { position: sticky; top: 24px; }
 }
-.panel { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 16px; min-width: 0; }
-.panel h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+.panel { background: #fff; border-radius: var(--lf-r, 24px); padding: 20px; min-width: 0; }
+.panel h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 17px; line-height: 22px; font-weight: 600; }
 
 .bar { display: flex; gap: 8px; }
-.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 1px solid #d9d9d5; border-radius: 99px; padding: 0 14px; background: #fff; color: #8a8a8a; }
-.search input { flex: 1; border: 0; outline: none; font-size: 16px; padding: 10px 0; background: transparent; min-width: 0; color: #111; }
-.btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: #111; color: #fff; font-weight: 700; font-size: 14px; padding: 10px 18px; border-radius: 99px; cursor: pointer; white-space: nowrap; }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 1px solid var(--lf-edge); border-radius: 99px; padding: 0 14px; background: #fff; color: var(--lf-sec); }
+.search input { flex: 1; border: 0; outline: none; font-size: 16px; padding: 10px 0; background: transparent; min-width: 0; color: var(--lf-ink); }
+.btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--lf-tint); color: #fff; font-weight: 600; font-size: 15px; min-height: 44px; padding: 0 18px; border-radius: 99px; cursor: pointer; white-space: nowrap; }
 .btn:disabled { opacity: 0.4; cursor: default; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
-.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #d9d9d5; background: #fff; color: #3c3c3a; border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
-.chip em { font-style: normal; font-size: 11px; color: #9a9a96; }
-.chip.on { background: #111; border-color: #111; color: #fff; }
-.chip.on em { color: #bdbdb8; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--lf-edge); background: #fff; color: var(--lf-ink); border-radius: 99px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.chip em { font-style: normal; font-size: 11px; color: var(--lf-sec); }
+.chip.on { background: var(--lf-tint); border-color: var(--lf-tint); color: #fff; }
+.chip.on em { color: var(--lf-mid); }
 
 .returns { border-color: #f3c7a8; background: #fffaf6; }
 .returns ul { list-style: none; margin: 0; padding: 0; }
-.ret-row { width: 100%; display: flex; justify-content: space-between; gap: 10px; border: 0; background: none; padding: 8px 0; border-top: 1px solid #f3e3d6; font-size: 14px; cursor: pointer; text-align: left; color: #111; }
+.ret-row { width: 100%; display: flex; justify-content: space-between; gap: 10px; border: 0; background: none; padding: 8px 0; border-top: 1px solid #f3e3d6; font-size: 14px; cursor: pointer; text-align: left; color: var(--lf-ink); }
 .returns li:first-child .ret-row { border-top: 0; }
 .rn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rd { color: #6f6f6f; white-space: nowrap; font-size: 13px; }
+.rd { color: var(--lf-sec); white-space: nowrap; font-size: 13px; }
 .rd.soon, .soon { color: #c2410c; font-weight: 700; }
 
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -680,100 +685,100 @@ onMounted(load);
 @media (min-width: 1200px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .card { display: grid; gap: 6px; border: 0; background: none; padding: 0; text-align: left; cursor: pointer; min-width: 0; }
 .card.gone { opacity: 0.5; }
-.ph { position: relative; aspect-ratio: 4 / 5; border-radius: 14px; background: #f0f0ec; border: 1px solid #e4e4e0; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #b3b3af; }
+.ph { position: relative; aspect-ratio: 4 / 5; border-radius: 14px; background: var(--lf-bg); border: 1px solid var(--lf-line); overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--lf-sec); }
 .ph img { width: 100%; height: 100%; object-fit: cover; }
 .ph img.cut, .pt img.cut { object-fit: contain; padding: 8%; box-sizing: border-box; }
 .fav { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #ff7a2f; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 .fav :deep(path), .star :deep(path), .fav-toggle :deep(path) { fill: currentColor; }
-.st { position: absolute; left: 8px; bottom: 8px; background: #111; color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 99px; }
-.cn { font-size: 14px; font-weight: 600; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cs { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #8a8a8a; min-width: 0; }
+.st { position: absolute; left: 8px; bottom: 8px; background: var(--lf-tint); color: #fff; font-size: 11px; padding: 3px 8px; border-radius: 99px; }
+.cn { font-size: 14px; font-weight: 600; color: var(--lf-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--lf-sec); min-width: 0; }
 .cs span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.size { flex: none; background: #111; color: #fff; font-weight: 700; font-size: 11px; padding: 2px 7px; border-radius: 6px; }
-.empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 32px 20px; color: #8a8a8a; }
-.empty p { margin: 0; max-width: 380px; line-height: 1.5; color: #3c3c3a; }
+.size { flex: none; background: var(--lf-tint); color: #fff; font-weight: 700; font-size: 11px; padding: 2px 7px; border-radius: 6px; }
+.empty { display: grid; justify-items: center; text-align: center; gap: 6px; padding: 32px 20px; color: var(--lf-sec); }
+.empty p { margin: 0; max-width: 380px; line-height: 1.5; color: var(--lf-ink); }
 
-.in { font-size: 16px; padding: 10px 12px; border: 1px solid #d9d9d5; border-radius: 10px; background: #fff; min-width: 0; width: 100%; box-sizing: border-box; color: #111; font-family: inherit; }
+.in { font-size: 16px; min-height: 48px; padding: 10px 12px; border: 1px solid var(--lf-edge); border-radius: 12px; background: #fff; min-width: 0; width: 100%; box-sizing: border-box; color: var(--lf-ink); font-family: inherit; }
 .full { width: 100%; }
 textarea.in { resize: vertical; }
-.field { display: grid; gap: 6px; font-size: 12px; color: #6f6f6f; min-width: 0; }
+.field { display: grid; gap: 6px; font-size: 12px; color: var(--lf-sec); min-width: 0; }
 .field > span { display: flex; align-items: center; gap: 4px; }
 .unit-in { position: relative; display: flex; align-items: center; }
 .unit-in .in { padding-right: 44px; }
-.unit-in em { position: absolute; right: 12px; font-style: normal; font-size: 13px; color: #8a8a8a; pointer-events: none; }
+.unit-in em { position: absolute; right: 12px; font-style: normal; font-size: 13px; color: var(--lf-sec); pointer-events: none; }
 .mgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
 .cmp { display: grid; gap: 10px; margin-top: 4px; }
-.cmp-card { border: 1px solid #ececea; border-radius: 12px; padding: 12px; background: #fafaf8; margin-top: 10px; }
+.cmp-card { border: 1px solid var(--lf-line); border-radius: 12px; padding: 12px; background: var(--lf-bg); margin-top: 10px; }
 .cmp .cmp-card { margin-top: 0; }
-.cmp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #3c3c3a; margin-bottom: 6px; }
+.cmp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--lf-ink); margin-bottom: 6px; }
 .star { color: #ff7a2f; }
 .dl { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.dl li { display: flex; justify-content: space-between; font-size: 13px; color: #3c3c3a; }
-.dl li span:last-child { font-weight: 700; color: #111; }
-.dl .same { color: #1a7f37 !important; }
-.dl .near { color: #111 !important; }
+.dl li { display: flex; justify-content: space-between; font-size: 13px; color: var(--lf-ink); }
+.dl li span:last-child { font-weight: 700; color: var(--lf-ink); }
+.dl .same { color: var(--lf-tint) !important; }
+.dl .near { color: var(--lf-ink) !important; }
 .dl .far { color: #c2410c !important; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
 .stats div { display: grid; gap: 2px; }
-.stats strong { font-size: 18px; color: #111; }
-.stats span { font-size: 11px; color: #8a8a8a; }
+.stats strong { font-size: 18px; color: var(--lf-ink); }
+.stats span { font-size: 11px; color: var(--lf-sec); }
 
 /* sheet */
 .overlay { position: fixed; inset: 0; z-index: 60; background: rgba(17, 17, 17, 0.45); display: flex; align-items: flex-end; justify-content: center; }
-.sheet { background: #fcfcfb; width: 100%; height: 100%; display: flex; flex-direction: column; }
+.sheet { background: var(--lf-bg); width: 100%; height: 100%; display: flex; flex-direction: column; }
 @media (min-width: 760px) {
   .overlay { align-items: center; padding: 24px; }
   .sheet { max-width: 980px; height: auto; max-height: calc(100vh - 48px); border-radius: 18px; overflow: hidden; }
 }
-.sh-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #ececea; background: #fff; padding-top: max(12px, env(safe-area-inset-top)); }
+.sh-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--lf-line); background: #fff; padding-top: max(12px, env(safe-area-inset-top)); }
 .sh-head h2 { flex: 1; margin: 0; font-size: 16px; font-weight: 700; }
-.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #d9d9d5; background: #fff; cursor: pointer; color: #111; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--lf-edge); background: #fff; cursor: pointer; color: var(--lf-ink); }
 .sh-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 @media (min-width: 760px) { .sh-body { grid-template-columns: 300px minmax(0, 1fr); align-items: start; } .sh-left { position: sticky; top: 0; } }
 .sh-left, .sh-right { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .sh-right h4 { margin: 8px 0 0; font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
 .photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 760px) { .photos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.pt { position: relative; aspect-ratio: 4 / 5; border-radius: 12px; overflow: hidden; background: #f0f0ec; border: 1px solid #e4e4e0; }
+.pt { position: relative; aspect-ratio: 4 / 5; border-radius: 12px; overflow: hidden; background: var(--lf-bg); border: 1px solid var(--lf-line); }
 .pt img { width: 100%; height: 100%; object-fit: cover; }
 .kind { position: absolute; left: 6px; bottom: 6px; font-size: 11px; border: 0; border-radius: 99px; padding: 3px 6px; background: rgba(255,255,255,.92); }
 .pdel { position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(17,17,17,.6); color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.pcut { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: #111; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.pcut { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: var(--lf-ink); display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .pcut:disabled { opacity: .4; }
-.cut-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3c3c3a; cursor: pointer; flex-wrap: wrap; }
+.cut-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--lf-ink); cursor: pointer; flex-wrap: wrap; }
 .busy { color: #c2410c; }
-.pt.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; color: #6f6f6f; font-size: 12px; border-style: dashed; background: #fff; text-align: center; padding: 6px; }
-.pt.add small { color: #9a9a96; font-size: 11px; }
+.pt.add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; color: var(--lf-sec); font-size: 12px; border-style: dashed; background: #fff; text-align: center; padding: 6px; }
+.pt.add small { color: var(--lf-sec); font-size: 11px; }
 .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.facts div { background: #fff; border: 1px solid #e4e4e0; border-radius: 12px; padding: 10px; display: grid; gap: 2px; min-width: 0; }
-.facts span { font-size: 11px; color: #8a8a8a; text-transform: uppercase; letter-spacing: .06em; }
-.facts strong { font-size: 14px; color: #111; line-height: 1.3; overflow-wrap: anywhere; }
+.facts div { background: #fff; border-radius: var(--lf-r, 24px); padding: 10px; display: grid; gap: 2px; min-width: 0; }
+.facts span { font-size: 13px; color: var(--lf-sec); letter-spacing: .06em; }
+.facts strong { font-size: 14px; color: var(--lf-ink); line-height: 1.3; overflow-wrap: anywhere; }
 .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.fav-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #111; cursor: pointer; }
+.fav-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--lf-ink); cursor: pointer; }
 .fav-toggle :deep(svg) { color: #ff7a2f; }
 .mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: end; }
 .mside { display: grid; justify-items: end; gap: 2px; padding-bottom: 10px; min-width: 96px; }
-.room { font-size: 12px; font-weight: 700; color: #111; }
-.vd { font-style: normal; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 99px; margin-left: 6px; }
-.vd.fine { background: #eef7f0; color: #1a7f37; }
-.vd.tight { background: #fdf0f0; color: #b00020; }
+.room { font-size: 12px; font-weight: 700; color: var(--lf-ink); }
+.vd { font-style: normal; font-size: 13px; font-weight: 700; padding: 2px 7px; border-radius: 99px; margin-left: 6px; }
+.vd.fine { background: var(--lf-soft); color: var(--lf-tint); }
+.vd.tight { background: #fdf0f0; color: var(--lf-red); }
 .vd.loose { background: #fff4e5; color: #b45309; }
 .dr { display: inline-flex; align-items: center; }
 .why { margin-top: 6px; }
-.fold { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3c3c3a; margin: -4px 0 8px; flex-wrap: wrap; }
+.fold { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--lf-ink); margin: -4px 0 8px; flex-wrap: wrap; }
 .pt.working img { opacity: 0.35; filter: grayscale(0.4); }
 .pt-busy { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px;
-  text-align: center; font-size: 12px; font-weight: 600; color: #111; }
+  text-align: center; font-size: 12px; font-weight: 600; color: var(--lf-ink); }
 .pt-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
-.pt-act { border: 1px solid #d9d9d5; background: #fff; color: #111; border-radius: 99px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pt-act { border: 1px solid var(--lf-edge); background: #fff; color: var(--lf-ink); border-radius: 99px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .pt.add.off { opacity: 0.4; pointer-events: none; }
-.spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid #d9d9d5; border-top-color: #111; animation: spin 0.8s linear infinite; }
+.spin { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--lf-edge); border-top-color: var(--lf-tint); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.how { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; color: #3c3c3a; background: #f3f3f0; border-radius: 10px; padding: 8px 10px; }
-.help { border: 0; background: none; padding: 0; color: #9a9a96; cursor: pointer; display: inline-flex; }
-.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid #d9d9d5; border-radius: 99px; padding: 2px; background: #fff; width: fit-content; }
-.seg button { border: 0; background: transparent; padding: 7px 12px; border-radius: 99px; font-size: 13px; color: #6f6f6f; cursor: pointer; }
-.seg button.on { background: #111; color: #fff; }
+.how { grid-column: 1 / -1; margin: 0; font-size: 12px; line-height: 1.5; color: var(--lf-ink); background: var(--lf-bg); border-radius: 10px; padding: 8px 10px; }
+.help { border: 0; background: none; padding: 0; color: var(--lf-sec); cursor: pointer; display: inline-flex; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--lf-edge); border-radius: 99px; padding: 2px; background: #fff; width: fit-content; }
+.seg button { border: 0; background: transparent; padding: 7px 12px; border-radius: 99px; font-size: 13px; color: var(--lf-sec); cursor: pointer; }
+.seg button.on { background: var(--lf-tint); color: #fff; }
 .link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; cursor: pointer; font-size: 13px; padding: 0; width: fit-content; }
-.danger { color: #b00020; }
+.danger { color: var(--lf-red); }
 </style>

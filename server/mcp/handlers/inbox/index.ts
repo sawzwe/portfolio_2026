@@ -6,7 +6,7 @@ import { defineMcpHandler } from "@nuxtjs/mcp-toolkit/server";
 
 export default defineMcpHandler({
   version: "1.0.0",
-  description: "Saw's private tools: read-only Gmail across connected inboxes, a job application tracker, daily habits with streaks, a spending log, a weight/measurements log, a closet of his clothes with sizes and measurements, and his workout plans.",
+  description: "Saw's private tools: read-only Gmail across connected inboxes, a job application tracker, daily habits with streaks, a spending log, a weight/measurements log, a closet of his clothes with sizes and measurements, his workout plans, and his Today list with points and wants.",
   instructions: [
     "Read-only access to Saw's connected Gmail inboxes, and a job application tracker stored in his portfolio database.",
     "To sync the tracker: call list_inboxes, then search_email across all inboxes for job emails",
@@ -19,11 +19,13 @@ export default defineMcpHandler({
     "Show Saw a short summary of what changed after a sync.",
     "Habits: when Saw says he did something (brushed teeth, sunscreen, gym...), call log_habits with the matching habit names;",
     "call list_habits first if unsure of the names, and save_habit only when he asks to add or change a habit. Reply with his streaks.",
-    "Money: when Saw mentions money he spent or received, call log_spending (baht by default; kind 'in' for money received), picking a category and need or want.",
+    "Today: list_today shows his points, streak, what's left to do and his wants. A day needs 40 points. save_task adds a one-off task for a day;",
+    "something he wants to do regularly is a habit instead. save_want adds something to spend points on (1 point = 1 baht); he buys it himself in the app.",
+    "Money: when Saw mentions money he spent or received, call log_spending (baht by default; kind 'in' for money received), picking a category and need or want. Money from his dad or other family is 'From family'.",
     "Loans he pays back or gives and money for family count as his spending; only business costs are kept apart.",
-    "When he tells you what his bank shows, call check_balance with the total of all his accounts and wallets; within about 500 baht counts as matching.",
+    "When he tells you what his bank shows, call check_balance with the total of all his accounts and wallets; within about 200 baht counts as matching.",
     "Ask instead of guessing a missing amount. Keep replies short.",
-    "Bank statements: parse every transaction (deposits as kind 'in'), leave out moves between his own accounts and refunds that cancel a payment, then import_spending with a sourceRef per transaction.",
+    "Bank statements: parse every transaction (deposits as kind 'in'), leave out moves between his own accounts and refunds that cancel a payment, then import_spending with a sourceRef per transaction. After an import, ask for his balance now and call check_balance.",
     "After an import or when asked, look at toCheck from list_spending and ask him what the big vague ones were, then fix them with update_spending.",
     "Growth: when Saw gives his weight or a body measurement, call log_body (kg and cm); use list_body for history and trends.",
     "Closet: list_closet answers what size, price or return date a piece has; save_closet_item adds or changes one (confirm before adding);",

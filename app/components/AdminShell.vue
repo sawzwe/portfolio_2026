@@ -1,5 +1,5 @@
 <!-- components/AdminShell.vue — the frame around every admin page.
-     Pages are grouped into sections: Portfolio, Career, Life, Settings.
+     Pages are grouped into sections: Portfolio, Career, Apps, Settings. Life and the closet have a frame of their own (LifeShell).
      Wide screens: a sidebar with every page, grouped by section.
      Phones: a bottom bar with the sections, and the pages of the
      current section as pills under the title. Add any admin page to the
@@ -57,7 +57,7 @@
         </NuxtLink>
       </div>
 
-      <div class="content" :class="{ narrow }">
+      <div class="content">
         <slot />
       </div>
     </div>
@@ -73,15 +73,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
+import { useSendOutbox, useSignOut } from "~/composables/useSignOut";
 
 const props = defineProps<{
   /** Key of the current page, e.g. "Projects", "Habits". */
   active: string;
   /** Small line above the title; defaults to the section name. */
   kicker?: string;
-  /** Keep the content to a phone-width column (Life pages). */
-  narrow?: boolean;
 }>();
 
 const SECTIONS = [
@@ -102,14 +101,11 @@ const SECTIONS = [
     ],
   },
   {
-    name: "Life",
-    icon: "heart",
+    name: "Apps",
+    icon: "smile",
     items: [
-      { key: "Habits", label: "Habits", icon: "circle-check", to: { path: "/admin/life", query: {} } },
-      { key: "Spending", label: "Spending", icon: "wallet", to: { path: "/admin/life", query: { tab: "spending" } } },
-      { key: "Growth", label: "Growth", icon: "trending-up", to: { path: "/admin/life", query: { tab: "growth" } } },
-      { key: "Workout", label: "Workout", icon: "dumbbell", to: { path: "/admin/life", query: { tab: "workout" } } },
-      { key: "Closet", label: "Closet", icon: "shirt", to: { path: "/admin/life", query: { tab: "closet" } } },
+      { key: "Life", label: "Life", icon: "smile", to: { path: "/admin/life", query: {} } },
+      { key: "Closet", label: "Closet", icon: "shirt", to: { path: "/admin/closet", query: {} } },
     ],
   },
   {
@@ -125,16 +121,19 @@ const section = computed(() => SECTIONS.find((s) => s.items.some((i) => i.key ==
 const item = computed(() => section.value?.items.find((i) => i.key === props.active));
 
 const user = useSupabaseUser();
-const supabase = useSupabaseClient();
-async function signOut() {
-  await supabase.auth.signOut();
-  await navigateTo("/admin/login");
-}
+const signOut = useSignOut();
+const { $lifeStore } = useNuxtApp();
+// Entries left from last time (closed too soon, signed out by itself) go out from any admin page.
+const sendOutbox = useSendOutbox();
+onMounted(async () => {
+  await $lifeStore.outbox.open();
+  if ($lifeStore.outbox.list.value.length) void sendOutbox().catch(() => {});
+});
 
 useHead({
   meta: [
     { name: "robots", content: "noindex, nofollow" },
-    { name: "theme-color", content: "#fcfcfb" },
+    { name: "theme-color", content: "#f4f6f3" },
     { name: "apple-mobile-web-app-capable", content: "yes" },
     { name: "mobile-web-app-capable", content: "yes" },
     { name: "apple-mobile-web-app-title", content: "Life" },
@@ -143,13 +142,13 @@ useHead({
   ],
   link: [
     { rel: "manifest", href: "/life.webmanifest" },
-    { rel: "apple-touch-icon", href: "/life-icon-180.png" },
+    { rel: "apple-touch-icon", href: "/life-buddy-180.png" },
   ],
 });
 </script>
 
 <style scoped>
-.shell { min-height: 100vh; font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.shell { min-height: 100vh; background: #f4f6f3; font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; }
 .kicker { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: #8a8a8a; }
 
 /* ---------- sidebar ---------- */
@@ -167,43 +166,41 @@ useHead({
 .pills::-webkit-scrollbar { display: none; }
 .pill { flex: none; padding: 8px 16px; border-radius: 99px; border: 1px solid #d9d9d5; background: #fff; color: #3c3c3a;
   font-size: 14px; font-weight: 600; text-decoration: none; }
-.pill.on { background: #111; border-color: #111; color: #fff; }
+.pill.on { background: #0f6b4a; border-color: #0f6b4a; color: #fff; }
 
 .content { padding: 18px 16px calc(env(safe-area-inset-bottom) + 96px); box-sizing: border-box; }
-.content.narrow { max-width: 560px; margin: 0 auto; }
 
 /* ---------- bottom bar (phones) ---------- */
 .bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; justify-content: space-around;
   padding: 6px 12px calc(env(safe-area-inset-bottom) + 6px);
-  background: rgba(252, 252, 251, 0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  background: rgba(244, 246, 243, 0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-top: 1px solid #e4e4e0; }
 .tab { flex: 1; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0;
   color: #9a9a96; font-size: 11px; font-weight: 600; letter-spacing: 0.03em; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.tab.on { color: #111; }
+.tab.on { color: #0f6b4a; }
 
 /* ---------- wide screens ---------- */
 @media (min-width: 900px) {
   .shell { display: grid; grid-template-columns: 236px minmax(0, 1fr); }
   .side { display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; box-sizing: border-box;
-    padding: 32px 16px 24px; border-right: 1px solid #e4e4e0; background: #f7f7f4; }
+    padding: 32px 16px 24px; border-right: 1px solid #e4e9e3; }
   .brand { padding: 0 10px 22px; }
   .email { margin-top: 6px; font-size: 12px; color: #6f6f6f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  nav { flex: 1; overflow-y: auto; }
+  nav { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
   .group { margin-bottom: 22px; }
   .group-name { padding: 0 10px 8px; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: #9a9a96; }
   .item { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 10px; color: #3c3c3a;
     font-size: 14px; font-weight: 500; text-decoration: none; }
-  .item:hover { background: #ececE8; }
-  .item.on { background: #111; color: #fff; font-weight: 600; }
-  .side-foot { display: grid; gap: 2px; border-top: 1px solid #e4e4e0; padding-top: 14px; }
+  .item:hover { background: #e9ede8; }
+  .item.on { background: #e0efe7; color: #0f6b4a; font-weight: 600; }
+  .side-foot { display: grid; gap: 2px; border-top: 1px solid #e4e9e3; padding-top: 14px; }
   .foot-link { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; border: 0; background: none;
     color: #6f6f6f; font-size: 13px; text-decoration: none; cursor: pointer; text-align: left; }
-  .foot-link:hover { background: #ececE8; color: #111; }
+  .foot-link:hover { background: #e9ede8; color: #111; }
   .foot-link.danger:hover { color: #b00020; }
 
   .top { padding: 36px 44px 0; }
   .top-actions, .pills, .bottom { display: none; }
   .content { padding: 28px 44px 80px; }
-  .content.narrow { max-width: 1180px; margin: 0; }
 }
 </style>

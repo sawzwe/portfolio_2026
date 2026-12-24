@@ -8,7 +8,7 @@ export default defineMcpTool({
   description: [
     "Set Saw's monthly spending budget in baht (null removes it), and the 'check this' thresholds:",
     "bigItem = single entries at or above this get flagged, bigDay = days at or above this get flagged.",
-    "The budget leaves out transfers abroad and loans.",
+    "The budget leaves out business costs and money in. Loans, family and transfers abroad count.",
   ].join(" "),
   annotations: { destructiveHint: false, idempotentHint: true },
   inputSchema: {

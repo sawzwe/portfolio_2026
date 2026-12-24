@@ -8,9 +8,10 @@ export default defineMcpTool({
   name: "import_spending",
   title: "Import bank statement entries",
   description: [
-    "Add money in and out read from a bank statement: withdrawals and payments as kind 'out', deposits as kind 'in'. Each item needs a sourceRef that is unique per transaction",
+    "Add money in and out read from a bank statement: withdrawals and payments as kind 'out', deposits as kind 'in' (money from his dad or family: From family). Each item needs a sourceRef that is unique per transaction",
     "(e.g. bay:<last 4 of account>:<date>T<time>:<amount>), so importing the same statement again adds nothing.",
     "Leave out transfers between Saw's own accounts, and a payment together with its refund when the money came straight back. Never put account numbers in notes.",
+    "Afterwards ask Saw what his banks and wallets add up to now and call check_balance with it: rows from the day of the last check may already be in that number, and would be taken off twice.",
   ].join(" "),
   annotations: { destructiveHint: false, idempotentHint: true },
   inputSchema: {
