@@ -9,6 +9,7 @@ import {
   balanceEffect, bangkokDay, countedAt, daysInMonth as monthLength, guessIncome, newestFirst, round2, shiftDay,
   type BalanceCheck, type Entry, type MoneyKind, type Recurring, type SpendingMonth, type SpendingSettings,
 } from "#shared/spending";
+import { streakOf } from "#shared/today";
 import { portfolioDb } from "./portfolio-db";
 
 export const today = () => bangkokDay();
@@ -29,13 +30,17 @@ const exact = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 // ============================== HABITS ==============================
 
 /** Icon names a habit can use (Lucide; drawn by app/utils/icons.ts — keep in sync with HABIT_ICONS there). */
-export const HABIT_ICONS = ["smile","droplet","droplets","sun","sparkles","hand","scan-face","bath","shower-head","brush","dumbbell","activity","footprints","bike","flame","bed","moon","book-open","pen-line","brain","music","guitar","apple","salad","glass-water","pill","heart-pulse","coffee","leaf","timer","badge-check","check"] as const;
+export const HABIT_ICONS = ["smile","droplet","droplets","sun","sparkles","hand","scan-face","bath","shower-head","brush","dumbbell","activity","footprints","bike","flame","bed","moon","book-open","pen-line","brain","music","guitar","apple","salad","glass-water","pill","heart-pulse","coffee","leaf","timer","briefcase","badge-check","check"] as const;
 
 export interface Habit {
   id: string;
   name: string;
   icon: string;
   target_per_day: number;
+  /** What one tick is worth in points (shared/today.ts). */
+  points: number;
+  /** Weekdays it's planned on, 1 = Monday. Empty = every day. */
+  weekdays: number[];
   active: boolean;
   sort: number;
   created_at: string;
@@ -44,11 +49,13 @@ export interface HabitLog {
   habit_id: string;
   day: string;
   count: number;
+  /** The one tick so far was the evening's, not the morning's. */
+  evening_only: boolean;
 }
 export interface HabitSummary extends Habit {
   today: number;
   doneToday: boolean;
-  /** Days in a row done, ending today (or yesterday, if today isn't done yet). */
+  /** Days in a row done, ending today (or the last planned day, if today isn't done yet). */
   streak: number;
   best: number;
   /** count per day for the window asked for, oldest first. */
@@ -79,6 +86,8 @@ export async function saveHabit(input: {
   name?: string;
   icon?: string;
   target_per_day?: number;
+  points?: number;
+  weekdays?: number[];
   active?: boolean;
   sort?: number;
 }) {
@@ -86,7 +95,7 @@ export async function saveHabit(input: {
   const existing = input.id ? await findHabit(input.id) : input.name ? await findHabit(input.name) : null;
   if (input.id && !existing) throw createError({ statusCode: 404, message: `No habit with id ${input.id}.` });
   const patch: Record<string, unknown> = {};
-  for (const k of ["name", "icon", "target_per_day", "active", "sort"] as const) {
+  for (const k of ["name", "icon", "target_per_day", "points", "weekdays", "active", "sort"] as const) {
     if (input[k] !== undefined) patch[k] = typeof input[k] === "string" ? (input[k] as string).trim() : input[k];
   }
   if (existing) {
@@ -111,15 +120,15 @@ export async function saveHabit(input: {
 }
 
 export async function getLogs(from: string, to: string, habitId?: string) {
-  let q = portfolioDb().from("habit_logs").select("habit_id,day,count").gte("day", from).lte("day", to);
-  if (habitId) q = q.eq("habit_id", habitId);
-  const { data, error } = await q;
-  if (error) fail("Could not read habit log", error);
-  return (data ?? []) as HabitLog[];
+  return readAll<HabitLog>("Could not read habit log", (a, b) => {
+    let q = portfolioDb().from("habit_logs").select("habit_id,day,count,evening_only").gte("day", from).lte("day", to);
+    if (habitId) q = q.eq("habit_id", habitId);
+    return q.order("day").order("habit_id").range(a, b);
+  });
 }
 
 /** Set a habit's count for one day (0 removes the day). */
-export async function setHabitCount(habitId: string, day: string, count: number, target = 10) {
+export async function setHabitCount(habitId: string, day: string, count: number, target = 10, eveningOnly = false) {
   const db = portfolioDb();
   count = Math.min(count, target);
   if (count <= 0) {
@@ -129,28 +138,9 @@ export async function setHabitCount(habitId: string, day: string, count: number,
   }
   const { error } = await db
     .from("habit_logs")
-    .upsert({ habit_id: habitId, day, count: Math.min(10, count), updated_at: new Date().toISOString() }, { onConflict: "habit_id,day" });
+    .upsert({ habit_id: habitId, day, count: Math.min(10, count), evening_only: eveningOnly, updated_at: new Date().toISOString() }, { onConflict: "habit_id,day" });
   if (error) fail("Could not save habit day", error);
   return count;
-}
-
-/** Days in a row with count >= target. `doneDays` is a set of YYYY-MM-DD. */
-export function streaks(doneDays: Set<string>, todayDay: string) {
-  let start = doneDays.has(todayDay) ? todayDay : addDays(todayDay, -1);
-  let streak = 0;
-  while (doneDays.has(start)) {
-    streak++;
-    start = addDays(start, -1);
-  }
-  let best = 0;
-  let run = 0;
-  let prev = "";
-  for (const d of [...doneDays].sort()) {
-    run = prev && addDays(prev, 1) === d ? run + 1 : 1;
-    best = Math.max(best, run);
-    prev = d;
-  }
-  return { streak, best };
 }
 
 /** Every habit with today's count, streaks, and `windowDays` of history. */
@@ -167,7 +157,7 @@ export async function habitSummaries(windowDays = 56, opts: { includeInactive?: 
     const days: { day: string; count: number }[] = [];
     for (let d = from; d <= t; d = addDays(d, 1)) days.push({ day: d, count: byDay.get(d) ?? 0 });
     const todayCount = byDay.get(t) ?? 0;
-    return { ...h, today: todayCount, doneToday: todayCount >= h.target_per_day, ...streaks(done, t), days };
+    return { ...h, today: todayCount, doneToday: todayCount >= h.target_per_day, ...streakOf(done, t, h.weekdays), days };
   });
 }
 
@@ -188,7 +178,7 @@ export const toEntry = ({ source_ref: _, ...e }: Expense): Entry => e;
 type DbResult = { data: unknown[] | null; error: { message: string } | null };
 const PAGE = 1000;
 /** Every row of a query. The database hands out at most 1000 at a time, without saying it stopped. */
-async function readAll<T = Record<string, unknown>>(what: string, page: (from: number, to: number) => PromiseLike<DbResult>): Promise<T[]> {
+export async function readAll<T = Record<string, unknown>>(what: string, page: (from: number, to: number) => PromiseLike<DbResult>): Promise<T[]> {
   const rows: T[] = [];
   for (;;) {
     const { data, error } = await page(rows.length, rows.length + PAGE - 1);

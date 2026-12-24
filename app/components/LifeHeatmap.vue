@@ -9,7 +9,7 @@
       <!-- month labels -->
       <text v-for="m in months" :key="m.x" :x="m.x" y="10" class="lbl">{{ m.label }}</text>
       <!-- weekday labels -->
-      <text v-for="d in [0, 2, 4]" :key="d" x="0" :y="TOP + d * STEP + CELL - 2" class="lbl">{{ ["Mon", "", "Wed", "", "Fri"][d] }}</text>
+      <text v-for="d in [0, 2, 4]" :key="d" x="0" :y="TOP + d * STEP + CELL / 2 + 4" class="lbl">{{ ["Mon", "", "Wed", "", "Fri"][d] }}</text>
       <g v-for="(col, w) in cols" :key="w">
         <rect v-for="(c, i) in col" :key="c.day" :x="LEFT + w * STEP" :y="TOP + i * STEP" :width="CELL" :height="CELL" rx="3"
           :fill="c.future ? 'transparent' : shade(c.share)" :class="{ cell: !c.future, hov: hover?.day === c.day, sel: selected === c.day }"
@@ -25,7 +25,7 @@
     </div>
 
     <div class="foot">
-      <span>{{ perfectDays }} day{{ perfectDays === 1 ? "" : "s" }} with everything done in the last {{ weeks }} weeks · click a day to edit it</span>
+      <span>{{ perfectDays }} day{{ perfectDays === 1 ? "" : "s" }} with everything done in the last {{ weeks }} weeks</span>
       <span class="legend">Less<i v-for="s in [0, 0.25, 0.5, 0.75, 1]" :key="s" :style="{ background: shade(s) }" />More</span>
     </div>
   </div>
@@ -38,7 +38,7 @@ interface HabitDays { name: string; target_per_day: number; days: { day: string;
 const props = defineProps<{ habits: HabitDays[]; today: string; selected?: string }>();
 const emit = defineEmits<{ (e: "select", day: string): void }>();
 
-const CELL = 13, GAP = 3, STEP = CELL + GAP, LEFT = 30, TOP = 18;
+const MIN = 16, GAP = 3, LEFT = 32, TOP = 18; // MIN: the smallest a day gets, gap included
 const wrap = ref<HTMLElement | null>(null);
 const width = ref(0);
 let ro: ResizeObserver | null = null;
@@ -48,9 +48,12 @@ onMounted(() => {
 });
 onBeforeUnmount(() => ro?.disconnect());
 
-const weeks = computed(() => (width.value ? Math.max(8, Math.min(53, Math.floor((width.value - LEFT) / STEP))) : 0));
-const svgW = computed(() => LEFT + weeks.value * STEP);
-const svgH = TOP + 7 * STEP;
+const weeks = computed(() => (width.value ? Math.max(8, Math.min(53, Math.floor((width.value - LEFT) / MIN))) : 0));
+/** As big as the width allows, so the grid always ends at the card's edge. */
+const STEP = computed(() => (weeks.value ? Math.min(26, (width.value - LEFT + GAP) / weeks.value) : MIN));
+const CELL = computed(() => STEP.value - GAP);
+const svgW = computed(() => LEFT + weeks.value * STEP.value);
+const svgH = computed(() => TOP + 7 * STEP.value);
 const total = computed(() => props.habits.length);
 
 const addDays = (d: string, n: number) => {
@@ -89,7 +92,7 @@ const months = computed(() => {
   cols.value.forEach((col, w) => {
     const first = col.find((c) => c.day.endsWith("-01")) || (w === 0 ? col[0] : null);
     if (first && w - lastW >= 3) {
-      out.push({ x: LEFT + w * STEP, label: new Date(first.day + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) });
+      out.push({ x: LEFT + w * STEP.value, label: new Date(first.day + "T00:00:00Z").toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }) });
       lastW = w;
     }
   });
@@ -101,11 +104,11 @@ const perfectDays = computed(() =>
 );
 
 // One hue, light to dark.
-const shade = (s: number) => (s <= 0 ? "#ececE8" : `rgba(17,17,17,${(0.2 + 0.8 * s).toFixed(2)})`);
+const shade = (s: number) => (s <= 0 ? "#dfe5de" : `rgba(15,107,74,${(0.25 + 0.75 * s).toFixed(2)})`);
 
 const hover = ref<{ day: string; done: number; names: string[]; x: number; y: number } | null>(null);
 function show(c: { day: string; done: number; names: string[] }, w: number, i: number) {
-  hover.value = { ...c, x: LEFT + w * STEP + CELL / 2, y: TOP + i * STEP };
+  hover.value = { ...c, x: LEFT + w * STEP.value + CELL.value / 2, y: TOP + i * STEP.value };
 }
 const tipStyle = computed(() => {
   if (!hover.value) return {};
@@ -120,17 +123,17 @@ const longDate = (d: string) =>
 <style scoped>
 .wrap { position: relative; width: 100%; }
 .grid { display: block; overflow: visible; }
-.lbl { font-size: 10px; fill: #8a8a8a; }
+.lbl { font-size: 11px; fill: var(--lf-sec); }
 .cell { cursor: pointer; }
-.cell:hover, .hov { stroke: #111; stroke-width: 1.5; }
-.sel { stroke: #ff7a2f; stroke-width: 2; }
+.cell:hover, .hov { stroke: var(--lf-tint); stroke-width: 1.5; }
+.sel { stroke: var(--lf-ink); stroke-width: 2; }
 .tip { position: absolute; transform: translate(-50%, -100%); z-index: 5; pointer-events: none; width: max-content; max-width: 220px;
-  display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #111; color: #fff; font-size: 12px; line-height: 1.4; }
+  display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--lf-ink); color: #fff; font-size: 12px; line-height: 1.4; }
 .tip strong { font-weight: 700; }
-.names { color: #c9c9c5; }
+.names { color: rgba(255, 255, 255, 0.75); }
 .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px;
-  font-size: 12px; color: #6f6f6f; }
-.legend { display: inline-flex; align-items: center; gap: 3px; color: #8a8a8a; font-size: 11px; }
+  font-size: 12px; color: var(--lf-sec); }
+.legend { display: inline-flex; align-items: center; gap: 3px; color: var(--lf-sec); font-size: 11px; }
 .legend i { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
 .legend i:first-child { margin-left: 4px; }
 .legend i:last-child { margin-right: 4px; }

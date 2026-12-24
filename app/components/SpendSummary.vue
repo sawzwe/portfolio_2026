@@ -69,26 +69,26 @@ const ems = computed(() => {
 </script>
 
 <style scoped>
-.panel { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 16px; container-type: inline-size; }
+.panel { background: #fff; border-radius: var(--lf-r, 24px); padding: 20px; container-type: inline-size; }
 .figs { --gaps: 34px; /* the space between, and the labels that are wider than their figure */
   --big: min(34px, calc((100cqw - var(--gaps)) / var(--em)));
   display: grid; grid-auto-flow: column; grid-template-rows: auto auto; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 0; }
 .figs.long { --gaps: 24px; }
 .figs.ask { --gaps: 132px; }
-dt { font-size: 13px; color: #6f6f6f; white-space: nowrap; }
-dd { margin: 0; font-size: calc(var(--big) * 0.62); font-weight: 700; letter-spacing: -0.02em; color: #111; white-space: nowrap; font-variant-numeric: tabular-nums; }
+dt { font-size: 13px; color: var(--lf-sec); white-space: nowrap; }
+dd { margin: 0; font-size: calc(var(--big) * 0.62); font-weight: 700; letter-spacing: -0.02em; color: var(--lf-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 dd.big { font-size: var(--big); letter-spacing: -0.03em; line-height: 1.15; }
 .left { font: inherit; letter-spacing: inherit; color: inherit; border: 0; background: none; padding: 10px 8px; margin: -10px -8px; min-width: 40px; cursor: pointer; }
-.neg, .red { color: #b00020; }
+.neg, .red { color: var(--lf-red); }
 .ask-cell { align-self: center; }
 
-.bar { height: 8px; margin: 14px 0 8px; border-radius: 4px; background: #f0f0ec; overflow: hidden; }
-.bar span { display: block; height: 100%; border-radius: 4px; background: #111; }
-.bar span.over { background: #b00020; }
-.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; font-size: 14px; color: #3c3c3a; }
+.bar { height: 8px; margin: 14px 0 8px; border-radius: 4px; background: var(--lf-track); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; background: var(--lf-tint); }
+.bar span.over { background: var(--lf-red); }
+.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0; font-size: 14px; color: var(--lf-ink); }
 .line .red { font-weight: 600; }
 .none { margin-top: 12px; }
-.pill { min-height: 40px; padding: 6px 14px; border: 1px solid #d9d9d5; border-radius: 99px; background: #fff; color: #111; font: inherit;
+.pill { min-height: 40px; padding: 6px 14px; border: 1px solid var(--lf-edge); border-radius: 99px; background: #fff; color: var(--lf-ink); font: inherit;
   font-size: 13px; font-weight: 600; line-height: 1.2; letter-spacing: 0; cursor: pointer; }
 .pill.two { width: 88px; padding: 4px 8px; white-space: normal; }
 </style>

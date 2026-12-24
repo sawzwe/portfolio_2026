@@ -110,7 +110,7 @@ export const ICONS: Record<string, string> = {
 };
 
 /** Icons offered for habits (keep in sync with HABIT_ICONS in server/utils/life-db.ts). */
-export const HABIT_ICONS = ["smile", "droplet", "droplets", "sun", "sparkles", "hand", "scan-face", "bath", "shower-head", "brush", "dumbbell", "activity", "footprints", "bike", "flame", "bed", "moon", "book-open", "pen-line", "brain", "music", "guitar", "apple", "salad", "glass-water", "pill", "heart-pulse", "coffee", "leaf", "timer", "badge-check", "check"] as const;
+export const HABIT_ICONS = ["smile", "droplet", "droplets", "sun", "sparkles", "hand", "scan-face", "bath", "shower-head", "brush", "dumbbell", "activity", "footprints", "bike", "flame", "bed", "moon", "book-open", "pen-line", "brain", "music", "guitar", "apple", "salad", "glass-water", "pill", "heart-pulse", "coffee", "leaf", "timer", "briefcase", "badge-check", "check"] as const;
 
 /** Icon for each spending category. */
 export const CATEGORY_ICONS: Record<string, string> = {

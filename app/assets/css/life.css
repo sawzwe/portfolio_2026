@@ -1,0 +1,48 @@
+/* The Life app's look: iPhone sizes, white cards on one soft neutral, Pine as the one colour,
+   on the phone and on a wide screen.
+   Orange is only for the streak. Loaded by pages/admin/life.vue and closet.vue. */
+:root {
+  --lf-bg: #f4f6f3; --lf-card: #fff; --lf-ink: #101512; --lf-sec: #5d6962; --lf-line: #e4e9e3; --lf-edge: #cfd8d0; --lf-ring: #a9b5ad;
+  --lf-tint: #0f6b4a; --lf-mid: #a9d1bf; --lf-soft: #e0efe7; --lf-track: #dfe5de; --lf-flame: #ff7a00; --lf-ice: #d3e5f4; --lf-red: #b3131f;
+  --lf-r: 24px; /* every card */
+}
+/* No accidental zoom. Scrolling still works, and the closet photo cropper keeps its own pinch. */
+.life-app, .life-app * { touch-action: pan-x pan-y; }
+.life-app body { background: var(--lf-bg); -webkit-text-size-adjust: 100%; }
+
+.lf { max-width: 560px; color: var(--lf-ink); font-size: 17px; line-height: 22px; }
+.lf button, .lf-sheet button { font: inherit; -webkit-tap-highlight-color: transparent; }
+/* Spacing: titles, headings and cards share one left edge, and everything inside a card another, 20px in.
+   32px between sections, 12px under a heading, 16px between cards that belong together. */
+.lf-h { display: flex; justify-content: space-between; align-items: baseline; margin: 32px 0 12px; }
+.lf-h h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 700; }
+.lf-sheet .lf-h h2 { font-size: 17px; line-height: 22px; font-weight: 600; }
+.lf-h span, .lf-h button { font-size: 15px; line-height: 20px; color: var(--lf-sec); }
+.lf-h button { padding: 12px 0; margin: -12px 0; border: 0; background: none; color: var(--lf-tint); cursor: pointer; }
+.lf-group { list-style: none; margin: 0; padding: 0; background: var(--lf-card); border-radius: var(--lf-r, 24px); overflow: hidden; }
+.lf-card { background: var(--lf-card); border-radius: var(--lf-r, 24px); padding: 20px; }
+.lf-sec { font-size: 15px; line-height: 20px; color: var(--lf-sec); }
+
+.lf-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 20px; border: 0; border-radius: 25px;
+  background: var(--lf-tint); color: #fff; font-size: 17px; font-weight: 600; cursor: pointer; }
+.lf-btn:disabled { background: var(--lf-track); color: var(--lf-sec); cursor: default; }
+.lf-btn.soft { background: var(--lf-soft); color: var(--lf-tint); }
+.lf-btn.quiet { background: none; color: var(--lf-red); font-weight: 400; }
+
+/* ---------- inside a sheet ---------- */
+.lf-sheet { display: grid; gap: 16px; padding-top: 6px; font-size: 17px; line-height: 22px; color: var(--lf-ink); }
+.lf-sheet p { margin: 0; }
+.lf-field { display: grid; gap: 6px; font-size: 15px; line-height: 20px; color: var(--lf-sec); }
+.lf-field input { box-sizing: border-box; width: 100%; height: 50px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--lf-bg);
+  font: inherit; font-size: 17px; color: var(--lf-ink); }
+.lf-field input:focus-visible { outline: 2px solid var(--lf-tint); outline-offset: 0; }
+.lf-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 25px; background: var(--lf-bg); }
+.lf-seg button { min-height: 44px; border: 0; border-radius: 22px; background: none; font-size: 15px; color: var(--lf-ink); cursor: pointer; }
+.lf-seg button[aria-pressed="true"] { background: #fff; font-weight: 600; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+
+@media (prefers-reduced-motion: no-preference) { .lf-btn:active, .lf-row button:active { opacity: 0.6; } }
+
+/* ---------- a short message, over the page near the top so it's seen wherever he has scrolled to ---------- */
+.lf-toast { position: fixed; z-index: 100; top: calc(env(safe-area-inset-top) + 12px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box; margin: 0; padding: 12px 18px; border-radius: 22px; background: var(--lf-ink); color: #fff; font-size: 15px; line-height: 20px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16); }
+.lf-toast.bad { background: var(--lf-red); }

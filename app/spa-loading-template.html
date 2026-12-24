@@ -1,0 +1,25 @@
+<!-- Shown by /admin/life and /admin/closet (the only pages not rendered on the server) until the app has started. It begins as the iPhone's
+     launch image (public/life-splash-1170x2532.png, Buddy asleep), so there's no blank screen, and then he wakes up. -->
+<div class="life-splash" role="status" aria-label="Opening Life">
+  <svg width="132" height="132" viewBox="0 0 100 100" aria-hidden="true">
+    <g class="ls-body">
+      <path d="M50 14C74 14 90 32 90 56C90 78 76 88 50 88C24 88 10 78 10 56C10 32 26 14 50 14Z" fill="#fff" />
+      <path class="ls-asleep" d="M27 56q7 6 14 0M59 56q7 6 14 0" fill="none" stroke="#0f6b4a" stroke-width="5" stroke-linecap="round" />
+      <g class="ls-awake">
+        <g fill="#0f6b4a"><ellipse cx="35" cy="52" rx="6" ry="8.5" /><ellipse cx="65" cy="52" rx="6" ry="8.5" /></g>
+        <path d="M43 68q7 6 14 0" fill="none" stroke="#0f6b4a" stroke-width="5" stroke-linecap="round" />
+      </g>
+    </g>
+  </svg>
+</div>
+<style>
+  .life-splash { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: linear-gradient(#1b8f64, #0b5a3d); }
+  .life-splash svg { overflow: visible; }
+  .ls-body { transform-origin: 50px 88px; animation: ls-up 0.7s ease-in-out 0.3s; }
+  .ls-asleep { animation: ls-hide 0.01s 0.45s both; }
+  .ls-awake { transform-origin: 50px 52px; animation: ls-show 0.01s 0.45s both; }
+  @keyframes ls-hide { to { opacity: 0; } }
+  @keyframes ls-show { from { opacity: 0; } }
+  @keyframes ls-up { 25% { transform: scale(1.08, 0.88); } 55% { transform: translateY(-13px) scale(0.95, 1.06); } 80% { transform: scale(1.05, 0.94); } }
+  @media (prefers-reduced-motion: reduce) { .ls-body { animation: none; } }
+</style>

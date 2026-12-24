@@ -157,21 +157,21 @@ onBeforeUnmount(stop);
 
 <style>
 /* Not scoped to a parent: the sheet sits in <body>, outside AdminShell, so it sets its own font. */
-.uis { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; color: #111;
-  font-family: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+.uis { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; color: var(--lf-ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif; }
 .uis-dim { position: fixed; inset: 0; background: rgba(17, 17, 17, 0.38); -webkit-tap-highlight-color: transparent; }
 .uis-panel { position: relative; width: 100%; max-height: min(92dvh, 100% - 8px); display: flex; flex-direction: column; box-sizing: border-box;
   background: #fff; border-radius: 20px 20px 0 0; outline: none; overflow: hidden; }
-.uis-grab { flex: none; width: 36px; height: 4px; border-radius: 2px; background: #d9d9d5; margin: 8px auto 0; }
+.uis-grab { flex: none; width: 36px; height: 4px; border-radius: 2px; background: var(--lf-track); margin: 8px auto 0; }
 .uis-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 4px 10px 4px 20px; }
 .uis-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uis-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 50%;
-  background: none; color: #6f6f6f; cursor: pointer; }
-.uis-x:hover { background: #f0f0ec; color: #111; }
+  background: none; color: var(--lf-sec); cursor: pointer; }
+.uis-x:hover { background: var(--lf-bg); color: var(--lf-ink); }
 .uis-x:focus-visible { outline-offset: -3px; }
 .uis-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 6px 20px 20px; }
 .uis-body:last-child { padding-bottom: calc(env(safe-area-inset-bottom) + 24px); }
-.uis-foot { flex: none; padding: 12px 20px calc(env(safe-area-inset-bottom) + 14px); background: #fff; border-top: 1px solid #ececE8; }
+.uis-foot { flex: none; padding: 12px 20px calc(env(safe-area-inset-bottom) + 14px); background: #fff; border-top: 1px solid var(--lf-line); }
 .uis.kb .uis-foot { padding-bottom: 12px; }
 .uis.kb .uis-body:last-child { padding-bottom: 20px; }
 

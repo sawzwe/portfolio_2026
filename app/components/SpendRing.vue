@@ -50,22 +50,22 @@ const arcs = computed(() => {
 </script>
 
 <style scoped>
-.panel { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 16px 16px 10px; container-type: inline-size; }
-h3 { margin: 0; font-size: 15px; font-weight: 700; }
-.empty { margin: 8px 0 6px; font-size: 14px; color: #6f6f6f; }
+.panel { background: #fff; border-radius: var(--lf-r, 24px); padding: 20px 20px 14px; container-type: inline-size; }
+h3 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; }
+.empty { margin: 8px 0 6px; font-size: 14px; color: var(--lf-sec); }
 .split { display: flex; align-items: center; gap: clamp(12px, 6cqw, 28px); margin-top: 4px; }
 .donut { flex: none; display: block; width: clamp(80px, 37cqw, 150px); aspect-ratio: 1; }
 .donut path { fill: none; stroke-width: 16; cursor: pointer; transition: opacity 0.12s; }
 .dim { opacity: 0.35; }
 ul { flex: 1; min-width: 0; list-style: none; margin: 0; padding: 0; }
 button { width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 2px 0; border: 0; background: none;
-  font: inherit; font-size: 14px; line-height: 1.25; color: #111; text-align: left; cursor: pointer; }
+  font: inherit; font-size: 14px; line-height: 1.25; color: var(--lf-ink); text-align: left; cursor: pointer; }
 button:hover .name { text-decoration: underline; text-underline-offset: 3px; }
 button:hover small { text-decoration: none; }
-button:focus-visible { outline: 2px solid #111; outline-offset: 2px; border-radius: 6px; }
+button:focus-visible { outline: 2px solid var(--lf-tint); outline-offset: 2px; border-radius: 6px; }
 i { flex: none; width: 11px; height: 11px; border-radius: 3px; }
 .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-small { display: block; font-size: 12px; color: #6f6f6f; font-variant-numeric: tabular-nums; }
+small { display: block; font-size: 12px; color: var(--lf-sec); font-variant-numeric: tabular-nums; }
 strong { font-weight: 700; font-variant-numeric: tabular-nums; }
 @container (max-width: 280px) { .split { gap: 10px; } .donut { width: 80px; } button { font-size: 13px; gap: 6px; } }
 </style>

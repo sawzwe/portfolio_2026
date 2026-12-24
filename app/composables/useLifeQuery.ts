@@ -12,10 +12,11 @@ import { persistQueryClientRestore, persistQueryClientSave, type PersistedClient
 import { bangkokDay } from "#shared/spending";
 
 /** Change this when the shape of any Life API answer changes: older saved copies are then ignored. */
-const BUSTER = "life-1";
+const BUSTER = "life-3";
 const MAX_AGE = 30 * 86_400_000;
 
 const URLS = {
+  today: () => "/api/admin/life/today",
   habits: () => "/api/admin/life/habits?days=371", // a year back, so the heatmap can fill a wide screen
   spending: (month?: string) => `/api/admin/life/spending?month=${month}`,
   growth: () => "/api/admin/life/body",
@@ -23,6 +24,10 @@ const URLS = {
   closet: () => "/api/admin/life/closet",
 };
 export type LifeRoot = keyof typeof URLS;
+/** Saving on one page changes what these others show. */
+const ALSO: Partial<Record<LifeRoot, LifeRoot[]>> = {
+  today: ["habits"], habits: ["today"], workout: ["today"], growth: ["today"], spending: ["today"],
+};
 export type LifeKey = [LifeRoot, ...string[]];
 type SendOptions = { method: "POST" | "PATCH" | "DELETE"; body?: unknown; query?: Record<string, unknown>; headers?: Record<string, string>; timeout?: number; keepalive?: boolean };
 
@@ -144,8 +149,14 @@ function makeCache() {
       g.running--;
       g.version++;
       if (!g.running) g.waiting.splice(0).forEach((go) => go());
+      for (const other of ALSO[root] ?? []) also(other);
       saveSoon();
     }
+  }
+  /** Out of date because of a save elsewhere: asked again now if it's on screen, or else on its next visit. */
+  function also(root: LifeRoot) {
+    gate(root).version++;
+    void client.invalidateQueries({ queryKey: [root] }, { cancelRefetch: false });
   }
   async function load(key: LifeKey) {
     const [root, arg] = key;
@@ -272,6 +283,7 @@ function makeCache() {
     send,
     /** Something was saved by a component that talks to the server itself. */
     touch(root: LifeRoot) { gate(root).version++; },
+    also,
     /** Change what's in the cache without making it count as freshly loaded. */
     set<T>(key: LifeKey, change: (d: T) => T) {
       const was = client.getQueryState(key);
@@ -302,7 +314,7 @@ export function useLifeQuery<T>(key: () => LifeKey) {
   return q;
 }
 
-/** A Life tab with one main load (Habits, Growth, Workout, Closet). `onError` gets a message to show. */
+/** A Life tab with one main load (Today, Habits, Growth, Workout, Closet). `onError` gets a message to show. */
 export function useLifeTab<T>(root: LifeRoot, onError: (message: string) => void) {
   const cache = useLifeCache();
   const key: LifeKey = [root];
@@ -323,6 +335,6 @@ export function useLifeTab<T>(root: LifeRoot, onError: (message: string) => void
       if (e && !e.status) onError(e.message);
     },
     /** Another tab shows this too (a workout ticks a habit): bring its copy up to date. */
-    alsoRefresh: (other: LifeRoot) => { cache.touch(other); void cache.refreshSoon(other, "all"); },
+    alsoRefresh: (other: LifeRoot) => cache.also(other),
   };
 }

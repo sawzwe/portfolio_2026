@@ -1,4 +1,4 @@
-<!-- components/LifeSpendChart.vue — spending per day, one bar a day, with the budget per day as a dashed line.
+<!-- components/LifeSpendChart.vue — spending per day, one bar a day, with the budget per day as a dashed line. Days over it are dark.
      The line on top names a day and its total: today, unless another day is hovered or picked.
      Mouse: hover shows, click picks. Touch: tap picks, tap again clears, slide sideways to look along the days.
      Keyboard: arrows move, Enter picks, Escape clears.
@@ -20,7 +20,7 @@
         <line x1="0" :x2="W" :y1="BASE" :y2="BASE" class="base" />
         <rect v-if="lit >= 0" :x="step * lit" y="0" :width="step" :height="BASE" class="col" />
         <template v-for="(d, i) in daily" :key="d.day">
-          <path v-if="d.amount > 0" :d="bar(i)" class="bar" :class="{ on: i === shown }" />
+          <path v-if="d.amount > 0" :d="bar(i)" class="bar" :class="{ over: perDay && d.amount > perDay }" />
           <path v-if="d.amount > top" :d="`M${cx(i) - bw / 2 - 2},${BREAK + 3}l${bw + 4},-5`" class="break" />
         </template>
         <template v-if="perDay">
@@ -156,20 +156,20 @@ function key(e: KeyboardEvent) {
 </script>
 
 <style scoped>
-.head { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 8px; font-size: 15px; color: #3c3c3a; white-space: nowrap; }
+.head { display: flex; align-items: center; gap: 6px; height: 24px; margin-bottom: 8px; font-size: 15px; color: var(--lf-ink); white-space: nowrap; }
 .day { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.count { font-size: 13px; color: #6f6f6f; }
-.head strong { margin-left: auto; font-weight: 700; color: #111; font-variant-numeric: tabular-nums; }
-.clear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0 -8px 0 -12px; border: 0; background: none; color: #6f6f6f; cursor: pointer; }
+.count { font-size: 13px; color: var(--lf-sec); }
+.head strong { margin-left: auto; font-weight: 700; color: var(--lf-ink); font-variant-numeric: tabular-nums; }
+.clear { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: 0 -8px 0 -12px; border: 0; background: none; color: var(--lf-sec); cursor: pointer; }
 .plot { touch-action: pan-y; cursor: pointer; outline: none; border-radius: 6px; -webkit-tap-highlight-color: transparent; }
-.plot:focus-visible { outline: 2px solid #111; outline-offset: 4px; }
+.plot:focus-visible { outline: 2px solid var(--lf-tint); outline-offset: 4px; }
 svg { display: block; overflow: visible; }
-.base { stroke: #e4e4e0; }
-.col { fill: #f0f0ec; }
-.bar { fill: #c6c6c1; }
-.bar.on { fill: #111; }
+.base { stroke: var(--lf-line); }
+.col { fill: var(--lf-bg); }
+.bar { fill: var(--lf-mid); }
+.bar.over { fill: var(--lf-tint); }
 .break { stroke: #fff; stroke-width: 3; }
-.budget { stroke: #8a8a86; stroke-dasharray: 5 4; }
-.lbl { font-size: 11px; fill: #6f6f6f; }
+.budget { stroke: var(--lf-sec); stroke-dasharray: 5 4; }
+.lbl { font-size: 11px; fill: var(--lf-sec); }
 .halo { paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; }
 </style>

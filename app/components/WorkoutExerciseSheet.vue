@@ -55,17 +55,17 @@ function askDelete() {
 
 <style scoped>
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
-.tag { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: #efefeb; color: #3c3c3a; text-transform: capitalize; }
-.tag.main { background: #111; color: #fff; }
-.tag.plain { background: transparent; border: 1px solid #d9d9d5; }
-.h { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #6f6f6f; margin: 20px 0 8px; font-weight: 700; }
-.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.55; color: #2a2a28; }
-.muted { color: #8a8a8a; font-size: 14px; }
+.tag { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--lf-bg); color: var(--lf-ink); text-transform: capitalize; }
+.tag.main { background: var(--lf-tint); color: #fff; }
+.tag.plain { background: transparent; border: 1px solid var(--lf-edge); }
+.h { font-size: 13px; color: var(--lf-sec); margin: 20px 0 8px; font-weight: 700; }
+.steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.55; color: var(--lf-ink); }
+.muted { color: var(--lf-sec); font-size: 14px; }
 .video { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; padding: 10px 14px; border-radius: 99px;
-  border: 1px solid #d9d9d5; color: #111; text-decoration: none; font-size: 14px; font-weight: 600; background: #fff; }
-.video .ext { color: #8a8a8a; }
-.del { display: block; margin-top: 22px; border: 0; background: none; color: #b00020; font-size: 14px; padding: 6px 0; cursor: pointer; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: #111; color: #fff;
+  border: 1px solid var(--lf-edge); color: var(--lf-ink); text-decoration: none; font-size: 14px; font-weight: 600; background: #fff; }
+.video .ext { color: var(--lf-sec); }
+.del { display: block; margin-top: 22px; border: 0; background: none; color: var(--lf-red); font-size: 14px; padding: 6px 0; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; background: var(--lf-tint); color: #fff;
   font-size: 16px; font-weight: 700; padding: 14px 18px; cursor: pointer; }
 .btn.big { width: 100%; }
 </style>

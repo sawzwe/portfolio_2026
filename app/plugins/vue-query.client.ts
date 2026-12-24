@@ -1,4 +1,4 @@
-// plugins/vue-query.client.ts — the saved copy behind the Life pages (/admin/life), on this device.
+// plugins/vue-query.client.ts — the saved copy behind the Life and closet pages (/admin/life, /admin/closet), on this device.
 // Keeps one record in IndexedDB, and wipes it when he signs out or someone else signs in.
 // Beside it, in a database of its own, is the outbox: entries the server hasn't confirmed yet, kept per
 // email. Only a send that worked or a deliberate sign-out empties it (composables/useSpending.ts sends it).
@@ -35,7 +35,7 @@ export default defineNuxtPlugin({
     const user = useSupabaseUser();
     const { url, cookiePrefix } = useRuntimeConfig().public.supabase as { url: string; cookiePrefix: string };
     const db = createStore("life", "saved");
-    const onLife = () => /^\/admin\/life\/?$/.test(location.pathname);
+    const onLife = () => /^\/admin\/(life|closet)\/?$/.test(location.pathname);
 
     // ---------- who is signed in ----------
 

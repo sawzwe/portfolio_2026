@@ -103,7 +103,7 @@ const xLabels = computed(() => {
 const linePath = computed(() => pts.value.map((p, i) => `${i ? "L" : "M"}${x(p.day).toFixed(1)},${y(p.value).toFixed(1)}`).join(""));
 const change = computed(() => (pts.value.length > 1 ? Math.round((pts.value[pts.value.length - 1]!.value - pts.value[0]!.value) * 100) / 100 : 0));
 
-const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString("en-US", { maximumFractionDigits: 1 });
+const fmt = (v: number) => (Math.round(v * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const short = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const long = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -126,22 +126,22 @@ const tipStyle = computed(() => {
 
 <style scoped>
 .wrap { width: 100%; }
-.ranges { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid #d9d9d5; border-radius: 99px; margin-bottom: 12px; background: #fff; }
-.ranges button { border: 0; background: transparent; padding: 5px 11px; border-radius: 99px; font-size: 12px; color: #6f6f6f; cursor: pointer; }
-.ranges button.on { background: #111; color: #fff; }
+.ranges { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--lf-edge); border-radius: 99px; margin-bottom: 12px; background: #fff; }
+.ranges button { border: 0; background: transparent; padding: 5px 11px; border-radius: 99px; font-size: 12px; color: var(--lf-sec); cursor: pointer; }
+.ranges button.on { background: var(--lf-tint); color: #fff; }
 .plot { position: relative; touch-action: pan-y; }
 svg { display: block; overflow: visible; }
-.gridline { stroke: #ececE8; }
-.lbl { font-size: 10px; fill: #8a8a8a; }
-.line { fill: none; stroke: #111; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.dot { fill: #111; stroke: #fff; stroke-width: 2; }
-.dot.on { fill: #ff7a2f; }
-.cross { stroke: #b3b3af; stroke-dasharray: 3 3; }
+.gridline { stroke: var(--lf-line); }
+.lbl { font-size: 10px; fill: var(--lf-sec); }
+.line { fill: none; stroke: var(--lf-tint); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot { fill: var(--lf-tint); stroke: #fff; stroke-width: 2; }
+.dot.on { fill: var(--lf-ink); }
+.cross { stroke: var(--lf-sec); stroke-dasharray: 3 3; }
 .tip { position: absolute; transform: translate(-50%, -100%); pointer-events: none; z-index: 5; width: max-content;
-  display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #111; color: #fff; font-size: 12px; line-height: 1.4; }
-.dim { color: #c9c9c5; }
-.empty { font-size: 13px; color: #8a8a8a; padding: 30px 0; text-align: center; }
-.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: #6f6f6f; }
-.up { color: #3c3c3a; font-weight: 600; }
-.down { color: #3c3c3a; font-weight: 600; }
+  display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--lf-ink); color: #fff; font-size: 12px; line-height: 1.4; }
+.dim { color: rgba(255, 255, 255, 0.75); }
+.empty { font-size: 13px; color: var(--lf-sec); padding: 30px 0; text-align: center; }
+.foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--lf-sec); }
+.up { color: var(--lf-ink); font-weight: 600; }
+.down { color: var(--lf-ink); font-weight: 600; }
 </style>

@@ -28,16 +28,16 @@ const rows = computed(() => [
 </script>
 
 <style scoped>
-.panel { background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; overflow: hidden; }
-.row { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 16px; border: 0; background: none;
-  font: inherit; font-size: 15px; color: #111; text-align: left; cursor: pointer; }
-.row + .row { border-top: 1px solid #efefeb; }
-.row:hover { background: #fafaf8; }
-.row:focus-visible { outline: 2px solid #111; outline-offset: -2px; border-radius: 14px; }
-.row :deep(svg) { color: #b3b3af; }
+.panel { background: #fff; border-radius: var(--lf-r, 24px); overflow: hidden; }
+.row { width: 100%; min-height: 52px; display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 20px; border: 0; background: none;
+  font: inherit; font-size: 17px; color: var(--lf-ink); text-align: left; cursor: pointer; }
+.row + .row { border-top: 1px solid var(--lf-line); }
+.row:hover { background: var(--lf-bg); }
+.row:focus-visible { outline: 2px solid var(--lf-tint); outline-offset: -2px; border-radius: 14px; }
+.row :deep(svg) { color: var(--lf-sec); }
 .what { flex: 1; min-width: 0; display: grid; }
 .name { font-weight: 600; }
-.sub { font-size: 13px; color: #6f6f6f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 13px; color: var(--lf-sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 strong { font-weight: 700; font-variant-numeric: tabular-nums; }
-.green { color: #1a7f37; }
+.green { color: var(--lf-tint); }
 </style>

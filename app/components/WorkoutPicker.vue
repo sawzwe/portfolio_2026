@@ -34,7 +34,7 @@
           <WorkoutPhotos :exercise="ex" size="thumb" />
           <span class="txt">
             <span class="nm">{{ ex.name }}<span v-if="ex.custom" class="mine">yours</span></span>
-            <span class="sub">{{ ex.primary.join(", ") || "—" }} · {{ eqLabel(ex.equipment) }}</span>
+            <span class="sub">{{ ex.primary.join(", ") || "Other" }}, {{ eqLabel(ex.equipment) }}</span>
           </span>
         </button>
         <button v-if="mode === 'add'" type="button" class="add" :class="{ in: added.includes(ex.id), flash: flashed === ex.id }"
@@ -187,40 +187,40 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.count { font-size: 13px; font-weight: 700; color: #1a7f37; background: #eef7f0; padding: 5px 10px; border-radius: 99px; white-space: nowrap; }
-.filters { position: sticky; top: -6px; z-index: 2; background: #fcfcfb; padding: 6px 0 8px; margin: -6px 0 0; display: grid; gap: 8px; }
-.search { display: flex; align-items: center; gap: 8px; border: 1px solid #d9d9d5; border-radius: 12px; background: #fff; padding: 0 10px 0 12px; color: #8a8a8a; }
-.search input { flex: 1; min-width: 0; border: 0; outline: 0; font-size: 16px; padding: 12px 0; background: transparent; color: #111; }
+.count { font-size: 13px; font-weight: 700; color: var(--lf-tint); background: var(--lf-soft); padding: 5px 10px; border-radius: 99px; white-space: nowrap; }
+.filters { position: sticky; top: -6px; z-index: 2; background: var(--lf-bg); padding: 6px 0 8px; margin: -6px 0 0; display: grid; gap: 8px; }
+.search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--lf-edge); border-radius: 12px; background: #fff; padding: 0 10px 0 12px; color: var(--lf-sec); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; font-size: 16px; padding: 12px 0; background: transparent; color: var(--lf-ink); }
 .search input::-webkit-search-cancel-button { display: none; }
-.clear { border: 0; background: #efefeb; color: #3c3c3a; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.clear { border: 0; background: var(--lf-bg); color: var(--lf-ink); width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -18px; padding: 0 18px; }
 .chips::-webkit-scrollbar { display: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; margin: 6px 0 0; padding: 0; }
-.chip { flex: none; border: 1px solid #d9d9d5; background: #fff; color: #3c3c3a; border-radius: 99px; padding: 7px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.chip { flex: none; border: 1px solid var(--lf-edge); background: #fff; color: var(--lf-ink); border-radius: 99px; padding: 7px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .chip.cap { text-transform: capitalize; }
-.chip.on { background: #111; border-color: #111; color: #fff; }
-.muted { color: #8a8a8a; }
+.chip.on { background: var(--lf-tint); border-color: var(--lf-tint); color: #fff; }
+.muted { color: var(--lf-sec); }
 .small { font-size: 12px; margin: 4px 0 6px; }
 .results { list-style: none; margin: 0; padding: 0; }
-.row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #ececE8; }
+.row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--lf-line); }
 .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 10px 0; text-align: left; cursor: pointer; color: inherit; }
 .txt { min-width: 0; display: grid; gap: 2px; }
-.nm { font-size: 15px; font-weight: 600; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mine { font-size: 11px; font-weight: 600; margin-left: 6px; padding: 2px 7px; border-radius: 99px; background: #efefeb; color: #6f6f6f; vertical-align: 2px; }
-.sub { font-size: 13px; color: #6f6f6f; text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.add { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #d9d9d5; background: #fff; color: #111; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.add.in { border-color: #111; }
-.add.flash { background: #111; color: #fff; border-color: #111; }
-.more { display: block; width: 100%; margin: 12px 0 0; padding: 12px; border: 1px solid #d9d9d5; background: #fff; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.nm { font-size: 15px; font-weight: 600; color: var(--lf-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mine { font-size: 11px; font-weight: 600; margin-left: 6px; padding: 2px 7px; border-radius: 99px; background: var(--lf-bg); color: var(--lf-sec); vertical-align: 2px; }
+.sub { font-size: 13px; color: var(--lf-sec); text-transform: capitalize; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.add { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--lf-edge); background: #fff; color: var(--lf-ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.add.in { border-color: var(--lf-tint); }
+.add.flash { background: var(--lf-tint); color: #fff; border-color: var(--lf-tint); }
+.more { display: block; width: 100%; margin: 12px 0 0; padding: 12px; border: 1px solid var(--lf-edge); background: #fff; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .own { margin-top: 22px; }
-.own-open { display: inline-flex; align-items: center; gap: 8px; border: 1px dashed #b3b3af; background: none; border-radius: 12px; padding: 12px 14px; width: 100%; font-size: 14px; font-weight: 600; color: #3c3c3a; cursor: pointer; }
-.own-form { display: grid; gap: 12px; background: #fff; border: 1px solid #e4e4e0; border-radius: 14px; padding: 16px; }
+.own-open { display: inline-flex; align-items: center; gap: 8px; border: 1px dashed var(--lf-edge); background: none; border-radius: 12px; padding: 12px 14px; width: 100%; font-size: 14px; font-weight: 600; color: var(--lf-ink); cursor: pointer; }
+.own-form { display: grid; gap: 12px; background: #fff; border-radius: var(--lf-r, 24px); padding: 20px; }
 .own-form h3 { margin: 0; font-size: 15px; }
-.lbl { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: #6f6f6f; }
-.in { font: inherit; font-size: 16px; font-weight: 400; color: #111; padding: 10px 12px; border: 1px solid #d9d9d5; border-radius: 10px; background: #fff; min-width: 0; }
+.lbl { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--lf-sec); }
+.in { font: inherit; font-size: 16px; font-weight: 400; color: var(--lf-ink); padding: 10px 12px; border: 1px solid var(--lf-edge); border-radius: 10px; background: #fff; min-width: 0; }
 textarea.in { resize: vertical; line-height: 1.5; }
 .own-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.btn { border: 0; border-radius: 10px; background: #111; color: #fff; font-size: 15px; font-weight: 700; padding: 11px 16px; cursor: pointer; }
+.btn { border: 0; border-radius: 10px; background: var(--lf-tint); color: #fff; font-size: 15px; font-weight: 700; padding: 11px 16px; cursor: pointer; }
 .btn:disabled { opacity: 0.4; cursor: default; }
-.ghost { border: 1px solid #d9d9d5; background: #fff; border-radius: 10px; padding: 11px 16px; font-size: 15px; cursor: pointer; }
+.ghost { border: 1px solid var(--lf-edge); background: #fff; border-radius: 10px; padding: 11px 16px; font-size: 15px; cursor: pointer; }
 </style>
