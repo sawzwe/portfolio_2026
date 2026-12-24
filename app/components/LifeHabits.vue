@@ -138,9 +138,15 @@
   </div>
 </template>
 
+<script lang="ts">
+// Taps being saved, by habit and day. Kept outside the component so switching tabs doesn't lose one.
+const taps = new Map<string, { habitId: string; day: string; saved: number; sending: number; want: number }>();
+</script>
+
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { HABIT_ICONS } from "~/utils/icons";
+import { useBangkokToday, useLifeTab } from "~/composables/useLifeQuery";
 
 interface Habit {
   id: string;
@@ -154,10 +160,11 @@ interface Habit {
 }
 
 const emit = defineEmits<{ (e: "error", text: string): void }>();
-const habits = ref<Habit[]>([]);
-const today = ref("");
-const loading = ref(true);
-const day = ref("");
+const today = useBangkokToday();
+const { data, loading, set, send, refresh } = useLifeTab<{ today: string; habits: Habit[] }>("habits", (m) => emit("error", m));
+const day = ref(today.value);
+// Past midnight with "Today" picked: stay on today.
+watch(today, (now, before) => { if (day.value === before) day.value = now; });
 const form = reactive({ name: "", icon: "check" as string, target: 1 });
 const pickerFor = ref<string | null>(null);
 
@@ -192,59 +199,77 @@ const bestEver = computed(() => {
   return { n: h?.best ?? 0, name: h && h.best ? h.name : "" };
 });
 
-function setLocal(h: Habit, d: string, count: number) {
-  const hit = h.days.find((x) => x.day === d);
-  if (hit) hit.count = count;
-  else h.days.push({ day: d, count });
-}
-function recomputeStreak(h: Habit) {
-  const done = new Set(h.days.filter((x) => x.count >= h.target_per_day).map((x) => x.day));
-  let d = done.has(today.value) ? today.value : addDays(today.value, -1);
-  let n = 0;
-  while (done.has(d)) { n++; d = addDays(d, -1); }
-  h.streak = n;
-  h.best = Math.max(h.best, n);
-}
+// What the server sent, brought up to today: a saved copy can be from yesterday, and taps change the streak.
+const habits = computed<Habit[]>(() => (data.value?.habits ?? []).map((h) => {
+  const days = [...h.days];
+  const last = days[days.length - 1]?.day ?? addDays(today.value, -1);
+  for (let d = addDays(last, 1); d <= today.value; d = addDays(d, 1)) days.push({ day: d, count: 0 });
+  const done = new Set(days.filter((x) => x.count >= h.target_per_day).map((x) => x.day));
+  let streak = 0;
+  for (let d = done.has(today.value) ? today.value : addDays(today.value, -1); done.has(d); d = addDays(d, -1)) streak++;
+  return { ...h, days, streak, best: Math.max(h.best, streak) };
+}));
+
+const patchHabit = (id: string, change: (h: Habit) => Habit) =>
+  set((d) => ({ ...d, habits: d.habits.map((h) => (h.id === id ? change(h) : h)) }));
+const setCount = (id: string, d: string, count: number) =>
+  patchHabit(id, (h) => ({
+    ...h,
+    days: h.days.some((x) => x.day === d)
+      ? h.days.map((x) => (x.day === d ? { day: d, count } : x))
+      : [...h.days, { day: d, count }].sort((a, b) => (a.day < b.day ? -1 : 1)),
+  }));
 
 async function tap(h: Habit) {
   const d = day.value;
   const before = countOn(h, d);
   const next = before >= h.target_per_day ? 0 : before + 1;
-  setLocal(h, d, next);
-  recomputeStreak(h);
+  setCount(h.id, d, next);
   if (navigator.vibrate) navigator.vibrate(10);
+  // One save at a time per habit and day; quick taps after it go as one, with the last count.
+  const key = `${h.id} ${d}`;
+  const busy = taps.get(key);
+  if (busy) { busy.want = next; return; }
+  const t = { habitId: h.id, day: d, saved: before, sending: before, want: next };
+  taps.set(key, t);
   try {
-    await $fetch("/api/admin/life/habits/log", { method: "POST", body: { habitId: h.id, day: d, count: next } });
+    while (t.want !== t.saved) {
+      const count = t.want;
+      t.sending = count;
+      await send("/api/admin/life/habits/log", { method: "POST", body: { habitId: h.id, day: d, count }, keepalive: true });
+      t.saved = count;
+    }
   } catch (e) {
-    setLocal(h, d, before);
-    recomputeStreak(h);
+    setCount(h.id, d, t.saved);
     emit("error", errText(e));
+  } finally {
+    taps.delete(key);
   }
 }
 
-async function load() {
-  try {
-    // A year back, so the heatmap can fill a wide screen.
-    const r = await $fetch<{ today: string; habits: Habit[] }>("/api/admin/life/habits", { query: { days: 371 } });
-    today.value = r.today;
-    if (!day.value) day.value = r.today;
-    habits.value = r.habits;
-  } catch (e) {
-    emit("error", errText(e));
-  } finally {
-    loading.value = false;
+/** Leaving the page or closing the app: taps still waiting for the save before them go out now. */
+function sendWaiting() {
+  for (const t of taps.values()) {
+    if (t.want === t.sending) continue;
+    t.sending = t.want;
+    void fetch("/api/admin/life/habits/log", {
+      method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ habitId: t.habitId, day: t.day, count: t.want }),
+    }).catch(() => {});
   }
 }
+onMounted(() => window.addEventListener("pagehide", sendWaiting));
+onBeforeUnmount(() => window.removeEventListener("pagehide", sendWaiting));
 
 async function add() {
   try {
-    await $fetch("/api/admin/life/habits", {
+    await send("/api/admin/life/habits", {
       method: "POST",
       body: { name: form.name.trim(), icon: form.icon, targetPerDay: form.target },
     });
     Object.assign(form, { name: "", icon: "check", target: 1 });
     pickerFor.value = null;
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
@@ -252,12 +277,12 @@ async function add() {
 
 async function setIcon(h: Habit, icon: string) {
   const before = h.icon;
-  h.icon = icon;
+  patchHabit(h.id, (x) => ({ ...x, icon }));
   pickerFor.value = null;
   try {
-    await $fetch("/api/admin/life/habits", { method: "POST", body: { id: h.id, icon } });
+    await send("/api/admin/life/habits", { method: "POST", body: { id: h.id, icon } });
   } catch (e) {
-    h.icon = before;
+    patchHabit(h.id, (x) => ({ ...x, icon: before }));
     emit("error", errText(e));
   }
 }
@@ -273,8 +298,8 @@ async function rename(h: Habit) {
   renaming.value = null;
   if (!name || name === h.name) return;
   try {
-    await $fetch("/api/admin/life/habits", { method: "POST", body: { id: h.id, name } });
-    h.name = name;
+    await send("/api/admin/life/habits", { method: "POST", body: { id: h.id, name } });
+    patchHabit(h.id, (x) => ({ ...x, name }));
   } catch (e) {
     emit("error", errText(e));
   }
@@ -283,8 +308,8 @@ async function rename(h: Habit) {
 async function setTarget(h: Habit, n: number) {
   if (n < 1 || n > 10) return;
   try {
-    await $fetch("/api/admin/life/habits", { method: "POST", body: { id: h.id, targetPerDay: n } });
-    await load();
+    await send("/api/admin/life/habits", { method: "POST", body: { id: h.id, targetPerDay: n } });
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
@@ -293,8 +318,8 @@ async function setTarget(h: Habit, n: number) {
 async function archive(h: Habit) {
   if (!confirm(`Archive "${h.name}"? Its history is kept.`)) return;
   try {
-    await $fetch("/api/admin/life/habits", { method: "POST", body: { id: h.id, active: false } });
-    habits.value = habits.value.filter((x) => x.id !== h.id);
+    await send("/api/admin/life/habits", { method: "POST", body: { id: h.id, active: false } });
+    set((d) => ({ ...d, habits: d.habits.filter((x) => x.id !== h.id) }));
   } catch (e) {
     emit("error", errText(e));
   }
@@ -304,8 +329,6 @@ function errText(e: unknown) {
   const d = (e as { data?: { message?: string } })?.data;
   return d?.message || (e instanceof Error ? e.message : String(e));
 }
-
-onMounted(load);
 </script>
 
 <style scoped>

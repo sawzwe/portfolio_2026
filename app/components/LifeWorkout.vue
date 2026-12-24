@@ -105,8 +105,8 @@
     </template>
 
     <WorkoutPlanEditor v-if="editing" :plan="editing.plan" :exercises="exercises" @close="editing = null"
-      @saved="onSaved" @deleted="onDeleted" @changed="load" @error="emit('error', $event)" />
-    <WorkoutPicker v-if="browsing" mode="browse" @close="browsing = false" @changed="load" @error="emit('error', $event)" />
+      @saved="onSaved" @deleted="onDeleted" @changed="onChanged" @error="emit('error', $event)" />
+    <WorkoutPicker v-if="browsing" mode="browse" @close="browsing = false" @changed="onChanged" @error="emit('error', $event)" />
     <WorkoutPlayer v-if="playing" :plan="playing.plan" :exercises="exercises" :resume="playing.resume"
       @close="playing = null; readResume()" @finished="onFinished" />
   </div>
@@ -118,22 +118,26 @@ import {
   PLAYER_KEY, WEEKDAYS, estimateMinutes, setsLabel, weekdaysLabel,
   type Exercise, type Plan, type PlayerState, type Session,
 } from "#shared/workouts";
+import { useBangkokToday, useLifeTab } from "~/composables/useLifeQuery";
 
 const emit = defineEmits<{ error: [string]; message: [string] }>();
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-const loading = ref(true);
-const today = ref("");
-const weekday = ref(1);
-const plans = ref<Plan[]>([]);
-const exercises = ref<Record<string, Exercise>>({});
-const sessions = ref<Session[]>([]);
+interface WorkoutData { today: string; weekday: number; plans: Plan[]; exercises: Record<string, Exercise>; custom: Exercise[]; sessions: Session[] }
+const { data, loading, set, touch, refresh, alsoRefresh } = useLifeTab<WorkoutData>("workout", (m) => emit("error", m));
+const today = useBangkokToday();
+// 1 = Monday … 7 = Sunday
+const weekday = computed(() => ((new Date(`${today.value}T12:00:00Z`).getUTCDay() + 6) % 7) + 1);
+const plans = computed(() => data.value?.plans ?? []);
+const exercises = computed<Record<string, Exercise>>(() => ({
+  ...Object.fromEntries((data.value?.custom ?? []).map((e) => [e.id, e])), ...data.value?.exercises,
+}));
+const sessions = computed(() => data.value?.sessions ?? []);
 const editing = ref<{ plan: Plan | null } | null>(null);
 const browsing = ref(false);
 const playing = ref<{ plan: Plan; resume: PlayerState | null } | null>(null);
 const resume = ref<PlayerState | null>(null);
 
-const errText = (e: unknown) => (e as { data?: { message?: string } })?.data?.message || (e as Error)?.message || "Something went wrong";
 const MISSING: Exercise = { id: "", name: "Missing exercise", custom: true, level: "", equipment: "", category: "", primary: [], secondary: [], steps: [], img: 0, videoUrl: null };
 const exercise = (ref: string) => exercises.value[ref] ?? { ...MISSING, id: ref };
 const setsOf = (p: Plan) => p.items.reduce((n, it) => n + it.sets, 0);
@@ -171,44 +175,33 @@ function edit(p: Plan | null) {
   editing.value = { plan: p };
 }
 function onSaved(p: Plan, known: Record<string, Exercise>) {
-  exercises.value = { ...exercises.value, ...known };
-  const i = plans.value.findIndex((x) => x.id === p.id);
-  if (i >= 0) plans.value.splice(i, 1, p);
-  else plans.value.push(p);
+  touch();
+  set((d) => ({
+    ...d,
+    exercises: { ...d.exercises, ...known },
+    plans: d.plans.some((x) => x.id === p.id) ? d.plans.map((x) => (x.id === p.id ? p : x)) : [...d.plans, p],
+  }));
   editing.value = null;
   emit("message", "Plan saved");
 }
 function onDeleted(id: string) {
-  plans.value = plans.value.filter((p) => p.id !== id);
+  touch();
+  set((d) => ({ ...d, plans: d.plans.filter((p) => p.id !== id) }));
   editing.value = null;
   emit("message", "Plan deleted");
 }
 async function onFinished() {
   resume.value = null;
-  await load();
+  alsoRefresh("habits"); // finishing ticks the Workout habit
+  await onChanged();
+}
+/** The editor, the library or the player saved something. */
+async function onChanged() {
+  touch();
+  await refresh();
 }
 
-async function load() {
-  try {
-    const r = await $fetch<{ today: string; weekday: number; plans: Plan[]; exercises: Record<string, Exercise>; custom: Exercise[]; sessions: Session[] }>(
-      "/api/admin/life/workouts",
-    );
-    today.value = r.today;
-    weekday.value = r.weekday;
-    plans.value = r.plans;
-    exercises.value = { ...Object.fromEntries(r.custom.map((e) => [e.id, e])), ...r.exercises };
-    sessions.value = r.sessions;
-  } catch (e) {
-    emit("error", errText(e));
-  } finally {
-    loading.value = false;
-  }
-}
-
-onMounted(() => {
-  readResume();
-  void load();
-});
+onMounted(readResume);
 </script>
 
 <style scoped>

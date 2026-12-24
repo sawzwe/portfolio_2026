@@ -37,7 +37,7 @@
           <button v-for="m in METRIC_LIST" :key="m.key" type="button" role="tab" :aria-selected="metric === m.key"
             :class="{ on: metric === m.key, empty: !countOf(m.key) }" @click="metric = m.key">{{ m.label }}</button>
         </div>
-        <LifeLineChart v-if="data" :points="series" :label="current.label" :unit="current.unit" :today="data.today" />
+        <LifeLineChart v-if="data" :points="series" :label="current.label" :unit="current.unit" :today="today" />
       </section>
 
       <!-- Photos -->
@@ -80,7 +80,7 @@
 
         <!-- grid -->
         <div v-else-if="shown.length" class="thumbs">
-          <button v-for="p in shown" :key="p.id" type="button" class="thumb" @click="open = p">
+          <button v-for="p in shown" :key="p.id" type="button" class="thumb" @click="open = { ...p }">
             <img v-if="p.url" :src="p.url" :alt="`${cap(p.pose)} photo, ${long(p.day)}`" loading="lazy" />
             <span class="cap">{{ short(p.day) }} · {{ cap(p.pose) }}</span>
           </button>
@@ -94,7 +94,7 @@
       <section class="panel">
         <h3>Log</h3>
         <form class="log" @submit.prevent="saveLog">
-          <label class="field"><span>Date</span><input v-model="form.day" type="date" class="in" :max="data?.today" @change="fillForm" /></label>
+          <label class="field"><span>Date</span><input v-model="form.day" type="date" class="in" :max="today" @change="fillForm" /></label>
           <label class="field big"><span>Weight</span>
             <div class="unit-in"><input v-model="form.values.weight_kg" class="in" inputmode="decimal" placeholder="0.0" /><em>kg</em></div>
           </label>
@@ -151,7 +151,7 @@
       <div class="viewer-box">
         <img :src="open.url" :alt="`${cap(open.pose)} photo, ${long(open.day)}`" />
         <div class="viewer-bar">
-          <input type="date" class="in" :value="open.day" :max="data?.today" aria-label="Photo date" @change="(e) => patchPhoto({ day: (e.target as HTMLInputElement).value })" />
+          <input type="date" class="in" :value="open.day" :max="today" aria-label="Photo date" @change="(e) => patchPhoto({ day: (e.target as HTMLInputElement).value })" />
           <select class="in" :value="open.pose" aria-label="Pose" @change="(e) => patchPhoto({ pose: (e.target as HTMLSelectElement).value })">
             <option v-for="p in ['front', 'side', 'back', 'other']" :key="p" :value="p">{{ cap(p) }}</option>
           </select>
@@ -167,8 +167,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { BODY_HOW } from "#shared/closet";
+import { livePhoto, useBangkokToday, useLifeTab } from "~/composables/useLifeQuery";
 
 const METRIC_LIST = [
   { key: "weight_kg", label: "Weight", unit: "kg" },
@@ -189,7 +190,7 @@ const METRIC_LIST = [
 type MetricKey = (typeof METRIC_LIST)[number]["key"];
 
 interface Log { day: string; note: string; [k: string]: number | null | string | undefined }
-interface Photo { id: string; day: string; pose: string; url?: string; created_at: string }
+interface Photo { id: string; day: string; pose: string; url?: string; urlAt?: number; created_at: string }
 interface Sum { latest: number; latestDay: string; first: number; firstDay: string; change: number }
 interface BodyData {
   today: string; heightCm: number | null; bmi: { value: number; category: string } | null;
@@ -197,7 +198,8 @@ interface BodyData {
 }
 
 const emit = defineEmits<{ (e: "error", t: string): void; (e: "message", t: string): void }>();
-const data = ref<BodyData | null>(null);
+const { data, send, refresh, alsoRefresh } = useLifeTab<BodyData>("growth", (m) => emit("error", m));
+const today = useBangkokToday();
 const metric = ref<MetricKey>("weight_kg");
 const form = reactive({ day: "", values: {} as Record<string, string>, note: "" });
 const height = ref("");
@@ -214,7 +216,7 @@ const s = computed(() => data.value?.summary ?? {});
 const logs = computed(() => data.value?.logs ?? []);
 // Newest first.
 const photos = computed(() =>
-  [...(data.value?.photos ?? [])].sort((a, b) => (a.day === b.day ? (a.created_at < b.created_at ? 1 : -1) : a.day < b.day ? 1 : -1)),
+  (data.value?.photos ?? []).map(livePhoto).sort((a, b) => (a.day === b.day ? (a.created_at < b.created_at ? 1 : -1) : a.day < b.day ? 1 : -1)),
 );
 const current = computed(() => METRIC_LIST.find((m) => m.key === metric.value)!);
 const series = computed(() =>
@@ -248,11 +250,26 @@ function summaryLine(l: Log) {
   return parts.join(" · ") || l.note;
 }
 
+// What the form was filled with. A box he hasn't typed in follows new data; one he has is left alone.
+let filled = { values: {} as Record<string, string>, note: "", height: "" };
+function logged(day: string) {
+  const l = logs.value.find((x) => x.day === day);
+  const values: Record<string, string> = {};
+  for (const m of METRIC_LIST) values[m.key] = typeof l?.[m.key] === "number" ? String(l[m.key]) : "";
+  return { values, note: l?.note ?? "" };
+}
 function fillForm() {
-  const l = logs.value.find((x) => x.day === form.day);
-  form.values = {};
-  for (const m of METRIC_LIST) form.values[m.key] = typeof l?.[m.key] === "number" ? String(l[m.key]) : "";
-  form.note = l?.note ?? "";
+  const now = logged(form.day);
+  form.values = { ...now.values };
+  form.note = now.note;
+  filled = { ...filled, ...now };
+}
+function followData() {
+  const now = { ...logged(form.day), height: data.value?.heightCm ? String(data.value.heightCm) : "" };
+  for (const m of METRIC_LIST) if ((form.values[m.key] ?? "") === (filled.values[m.key] ?? "")) form.values[m.key] = now.values[m.key]!;
+  if (form.note === filled.note) form.note = now.note;
+  if (height.value === filled.height) height.value = now.height;
+  filled = now;
 }
 function edit(day: string) {
   form.day = day;
@@ -260,15 +277,25 @@ function edit(day: string) {
   if (!wide.value) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
 }
 
+const pickMetric = () => {
+  if (!countOf(metric.value)) metric.value = (METRIC_LIST.find((m) => countOf(m.key))?.key ?? "weight_kg") as MetricKey;
+};
+form.day = today.value;
+watch(data, (d, before) => {
+  if (!d) return;
+  followData();
+  if (!before) pickMetric();
+}, { immediate: true });
+// Past midnight with today's date in the form and nothing typed: move to the new day.
+watch(today, (now, before) => {
+  if (form.day !== before || form.note !== filled.note || METRIC_LIST.some((m) => (form.values[m.key] ?? "") !== (filled.values[m.key] ?? ""))) return;
+  form.day = now;
+  fillForm();
+});
+
 async function load() {
-  try {
-    data.value = await $fetch<BodyData>("/api/admin/life/body");
-    if (!form.day) { form.day = data.value.today; fillForm(); }
-    height.value = data.value.heightCm ? String(data.value.heightCm) : "";
-    if (!countOf(metric.value)) metric.value = (METRIC_LIST.find((m) => countOf(m.key))?.key ?? "weight_kg") as MetricKey;
-  } catch (e) {
-    emit("error", errText(e));
-  }
+  await refresh();
+  pickMetric();
 }
 
 async function saveLog() {
@@ -279,8 +306,10 @@ async function saveLog() {
     if (raw !== "" && !Number.isFinite(values[m.key])) return emit("error", `${m.label} isn't a number.`);
   }
   try {
-    await $fetch("/api/admin/life/body/log", { method: "POST", body: { day: form.day, values, note: form.note } });
+    await send("/api/admin/life/body/log", { method: "POST", body: { day: form.day, values, note: form.note } });
     emit("message", `Saved ${long(form.day)}.`);
+    filled = { ...filled, values: { ...form.values }, note: form.note };
+    alsoRefresh("closet"); // it compares clothes with these
     await load();
   } catch (e) {
     emit("error", errText(e));
@@ -289,7 +318,8 @@ async function saveLog() {
 async function removeLog(day: string) {
   if (!confirm(`Delete everything logged on ${long(day)}?`)) return;
   try {
-    await $fetch(`/api/admin/life/body/log/${day}`, { method: "DELETE" });
+    await send(`/api/admin/life/body/log/${day}`, { method: "DELETE" });
+    alsoRefresh("closet");
     await load();
     if (form.day === day) fillForm();
   } catch (e) {
@@ -299,8 +329,10 @@ async function removeLog(day: string) {
 async function saveHeight() {
   const v = Number(height.value.replace(",", "."));
   try {
-    await $fetch("/api/admin/life/body/settings", { method: "POST", body: { heightCm: v } });
+    await send("/api/admin/life/body/settings", { method: "POST", body: { heightCm: v } });
     emit("message", "Height saved.");
+    filled = { ...filled, height: height.value };
+    alsoRefresh("closet");
     await load();
   } catch (e) {
     emit("error", errText(e));
@@ -311,9 +343,9 @@ async function saveHeight() {
 async function sendPhoto(blob: Blob, w: number, h: number, pose: string) {
   busy.value = true;
   try {
-    await $fetch("/api/admin/life/body/photos", {
+    await send("/api/admin/life/body/photos", {
       method: "POST", body: blob, headers: { "content-type": "image/jpeg" },
-      query: { day: data.value?.today, pose, w, h },
+      query: { day: today.value, pose, w, h },
     });
     emit("message", "Photo saved.");
     await load();
@@ -351,8 +383,8 @@ async function upload(e: Event) {
 async function patchPhoto(patch: { day?: string; pose?: string }) {
   if (!open.value) return;
   try {
-    await $fetch(`/api/admin/life/body/photos/${open.value.id}`, { method: "PATCH", body: patch });
-    Object.assign(open.value, patch);
+    await send(`/api/admin/life/body/photos/${open.value.id}`, { method: "PATCH", body: patch });
+    if (open.value) Object.assign(open.value, patch);
     await load();
   } catch (e) {
     emit("error", errText(e));
@@ -361,7 +393,7 @@ async function patchPhoto(patch: { day?: string; pose?: string }) {
 async function removePhoto(p: Photo) {
   if (!confirm(`Delete this photo from ${long(p.day)}? This can't be undone.`)) return;
   try {
-    await $fetch(`/api/admin/life/body/photos/${p.id}`, { method: "DELETE" });
+    await send(`/api/admin/life/body/photos/${p.id}`, { method: "DELETE" });
     open.value = null;
     await load();
   } catch (e) {
@@ -380,7 +412,6 @@ onMounted(() => {
   mq = window.matchMedia("(min-width: 1000px)");
   onMq();
   mq.addEventListener("change", onMq);
-  load();
 });
 onBeforeUnmount(() => mq?.removeEventListener("change", onMq));
 </script>

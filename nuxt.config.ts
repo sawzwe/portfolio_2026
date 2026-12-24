@@ -9,6 +9,9 @@ export default defineNuxtConfig({
   nitro: {
     preset: "vercel",
   },
+  // The Life pages open from a copy saved on the device, which the server can't see.
+  // Only these: /admin and the public pages are still rendered on the server.
+  routeRules: { "/admin/life": { ssr: false } },
   modules: [
     "@nuxtjs/tailwindcss",
     "@nuxtjs/supabase",

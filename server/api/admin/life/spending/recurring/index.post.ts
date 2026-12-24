@@ -5,7 +5,10 @@ import { requireAdmin } from "../../../../../utils/admin-auth";
 import { EXPENSE_CATEGORIES, saveRecurring } from "../../../../../utils/life-db";
 
 const Body = z.object({
+  /** Change this one. */
   id: z.string().uuid().optional(),
+  /** Id for a new one, made by the page: sent twice, it is added once. */
+  newId: z.string().uuid().toLowerCase().optional(),
   amount: z.number().positive().max(10_000_000).optional(),
   category: z.enum(EXPENSE_CATEGORIES).optional(),
   need: z.boolean().optional(),

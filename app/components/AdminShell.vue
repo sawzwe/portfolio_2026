@@ -73,7 +73,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onMounted } from "vue";
 
 const props = defineProps<{
   /** Key of the current page, e.g. "Projects", "Habits". */
@@ -126,8 +126,36 @@ const item = computed(() => section.value?.items.find((i) => i.key === props.act
 
 const user = useSupabaseUser();
 const supabase = useSupabaseClient();
+const nuxtApp = useNuxtApp();
+const { $lifeStore } = nuxtApp;
+const sendOutbox = () => import("~/composables/useSpending").then((m) => nuxtApp.runWithContext(() => m.sendOutbox()));
+// Entries left from last time (closed too soon, signed out by itself) go out from any admin page.
+onMounted(async () => {
+  await $lifeStore.outbox.open();
+  if ($lifeStore.outbox.list.value.length) void sendOutbox().catch(() => {});
+});
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let leaving = false;
 async function signOut() {
-  await supabase.auth.signOut();
+  if (leaving) return;
+  leaving = true;
+  try { await sendThenLeave(); } finally { leaving = false; }
+}
+async function sendThenLeave() {
+  // Entries the server hasn't got yet: one more try, then his choice.
+  const { outbox } = $lifeStore;
+  await outbox.open();
+  if ((await outbox.peek()).length) {
+    await Promise.race([sendOutbox().catch(() => {}), wait(4000)]);
+    const n = (await outbox.peek()).length;
+    if (n && !confirm(n === 1 ? "1 entry hasn't been saved yet. Sign out and lose it?" : `${n} entries haven't been saved yet. Sign out and lose them?`)) return;
+    await outbox.change(() => []);
+  }
+  // The saved Life pages go first, so they're gone even if the auth server can't be reached.
+  await $lifeStore.wipe();
+  await Promise.race([supabase.auth.signOut().catch(() => {}), wait(4000)]);
+  $lifeStore.forget();
+  await $lifeStore.wipe(); // anything loaded in between
   await navigateTo("/admin/login");
 }
 

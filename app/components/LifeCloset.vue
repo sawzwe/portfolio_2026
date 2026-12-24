@@ -40,7 +40,7 @@
       <div v-else-if="shown.length" class="grid">
         <button v-for="i in shown" :key="i.id" type="button" class="card" :class="{ gone: i.status !== 'have' }" @click="openItem(i)">
           <div class="ph">
-            <img v-if="cover(i)" :src="cover(i)!.url" :alt="i.name" loading="lazy" :class="{ cut: isCut(cover(i)!) }" />
+            <img v-if="cover(i)?.url" :src="cover(i)!.url" :alt="i.name" loading="lazy" :class="{ cut: isCut(cover(i)!) }" />
             <UiIcon v-else name="shirt" :size="30" />
             <span v-if="i.favorite" class="fav" aria-label="Favorite fit"><UiIcon name="star" :size="14" /></span>
             <span v-if="i.status !== 'have'" class="st">{{ cap(i.status) }}</span>
@@ -263,14 +263,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { removeBg } from "~/utils/cutout";
+import { livePhoto, useBangkokToday, useLifeTab } from "~/composables/useLifeQuery";
 import {
   CLOSET_CATEGORIES, CUTS, FITS, GARMENT_FIELDS, HAS_CUT, PHOTO_KINDS, SAME_CM, STATUSES, diff, ease, verdict,
   type ClosetCategory, type GarmentField,
 } from "#shared/closet";
 
-interface Photo { id: string; kind: string; path: string; url?: string }
+interface Photo { id: string; kind: string; path: string; url?: string; urlAt?: number }
 interface Item {
   id: string; name: string; category: ClosetCategory; brand: string; size_label: string; color: string; fit: string | null;
   cut: string | null; fold_to_fold: boolean;
@@ -287,10 +288,10 @@ interface SheetPhoto { key: string; kind: string; url: string; id?: string; blob
 
 const emit = defineEmits<{ (e: "error", text: string): void; (e: "message", text: string): void }>();
 
-const items = ref<Item[]>([]);
-const body = ref<Record<string, number>>({});
-const todayStr = ref("");
-const loading = ref(true);
+const { data, loading, send, refresh } = useLifeTab<{ items: Item[]; body: Record<string, number>; today: string }>("closet", (m) => emit("error", m));
+const items = computed<Item[]>(() => (data.value?.items ?? []).map((i) => ({ ...i, photos: i.photos?.map(livePhoto) })));
+const body = computed<Record<string, number>>(() => data.value?.body ?? {});
+const todayStr = useBangkokToday();
 const q = ref("");
 const filter = ref("all");
 const sheet = ref<Sheet | null>(null);
@@ -385,6 +386,19 @@ function blank(): Sheet {
     status: "have", favorite: false, notes: "", m: {}, photos: [],
   };
 }
+const copyPhotos = (i: Item): Photo[] => (i.photos ?? []).map((p) => ({ ...p }));
+let asOpened = "";
+// A piece opened from the saved copy, and the real one arrives: show that, unless he has started typing.
+watch(items, () => {
+  const s = sheet.value;
+  const now = s?.id ? items.value.find((i) => i.id === s.id) : undefined;
+  if (!s || !now || saving.value) return;
+  if (JSON.stringify(s) === asOpened && !pending.value.length && !job.value) {
+    const help = helpKey.value;
+    openItem(now);
+    helpKey.value = help;
+  } else for (const p of s.photos) p.url ??= now.photos?.find((x) => x.id === p.id)?.url;
+});
 function openNew() {
   pending.value = [];
   helpKey.value = "";
@@ -398,8 +412,9 @@ function openItem(i: Item) {
     cut: i.cut ?? "", fold_to_fold: i.fold_to_fold ?? true,
     price: i.price ?? "", currency: i.currency, bought_from: i.bought_from, bought_on: i.bought_on ?? "", return_by: i.return_by ?? "",
     status: i.status, favorite: i.favorite, notes: i.notes,
-    m: Object.fromEntries(Object.entries(i.measurements).map(([k, v]) => [k, String(v)])), photos: [...(i.photos ?? [])],
+    m: Object.fromEntries(Object.entries(i.measurements).map(([k, v]) => [k, String(v)])), photos: copyPhotos(i),
   };
+  asOpened = JSON.stringify(sheet.value);
 }
 function closeSheet() {
   if (job.value) { job.value.skipped = true; URL.revokeObjectURL(job.value.url); job.value = null; }
@@ -423,18 +438,22 @@ async function saveSheet() {
   if (String(s.price ?? "").trim() !== "" && price === null) return emit("error", "Price must be a number.");
   saving.value = true;
   try {
-    const saved = await $fetch<Item>("/api/admin/life/closet", {
-      method: "POST",
-      body: {
-        id: s.id, name: s.name.trim(), category: s.category, brand: s.brand, size_label: s.size_label, color: s.color,
-        fit: s.fit || null, cut: HAS_CUT.includes(s.category) ? s.cut || null : null, fold_to_fold: s.fold_to_fold, price, currency: s.currency, bought_from: s.bought_from, bought_on: s.bought_on || null,
-        return_by: s.return_by || null, status: s.status, favorite: s.favorite, notes: s.notes, measurements,
-      },
-    });
+    const all = {
+      name: s.name.trim(), category: s.category, brand: s.brand, size_label: s.size_label, color: s.color,
+      fit: s.fit || null, cut: HAS_CUT.includes(s.category) ? s.cut || null : null, fold_to_fold: s.fold_to_fold, price, currency: s.currency, bought_from: s.bought_from, bought_on: s.bought_on || null,
+      return_by: s.return_by || null, status: s.status, favorite: s.favorite, notes: s.notes, measurements,
+    };
+    // Changing a piece sends only what he changed, so a newer value saved elsewhere isn't put back.
+    // A new category changes which fields apply, so then everything goes.
+    const was = s.id ? (JSON.parse(asOpened) as Record<string, unknown>) : null;
+    const now = JSON.parse(JSON.stringify(s)) as Record<string, unknown>;
+    const same = (k: string) => { const f = k === "measurements" ? "m" : k; return JSON.stringify(now[f]) === JSON.stringify(was?.[f]); };
+    const body = was && was.category === s.category ? Object.fromEntries(Object.entries(all).filter(([k]) => !same(k))) : all;
+    const saved = await send<Item>("/api/admin/life/closet", { method: "POST", body: { id: s.id, ...body } });
     for (const p of pending.value) await sendPhoto(saved.id, p);
     emit("message", s.id ? "Saved." : `Added ${saved.name}.`);
     closeSheet();
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   } finally {
@@ -446,10 +465,10 @@ async function removeItem() {
   const s = sheet.value;
   if (!s?.id || !confirm(`Delete "${s.name}" and its photos? This can't be undone.`)) return;
   try {
-    await $fetch(`/api/admin/life/closet/${s.id}`, { method: "DELETE" });
+    await send(`/api/admin/life/closet/${s.id}`, { method: "DELETE" });
     emit("message", "Deleted.");
     closeSheet();
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
@@ -519,9 +538,9 @@ async function addPhoto(img: { blob: Blob; w: number; h: number }, kind: string,
     if (sheet.value.id) {
       const saved = await sendPhoto(sheet.value.id, p);
       URL.revokeObjectURL(p.url);
-      await load();
+      await refresh();
       const fresh = items.value.find((i) => i.id === sheet.value?.id);
-      if (fresh && sheet.value) sheet.value.photos = [...(fresh.photos ?? [])];
+      if (fresh && sheet.value) sheet.value.photos = copyPhotos(fresh);
       else if (sheet.value) sheet.value.photos.push(saved);
     } else pending.value.push(p);
   } catch (err) {
@@ -532,7 +551,7 @@ async function addPhoto(img: { blob: Blob; w: number; h: number }, kind: string,
   }
 }
 async function sendPhoto(itemId: string, p: SheetPhoto) {
-  return $fetch<Photo>(`/api/admin/life/closet/${itemId}/photos`, {
+  return send<Photo>(`/api/admin/life/closet/${itemId}/photos`, {
     method: "POST", body: p.blob, headers: { "content-type": p.blob?.type || "image/jpeg" }, query: { kind: p.kind, w: p.w, h: p.h },
   });
 }
@@ -556,10 +575,10 @@ async function cutExisting(p: SheetPhoto) {
     const src = await (await fetch(p.url)).blob();
     const img = await removeBg(src, (t) => (busyText.value = t));
     await sendPhoto(itemId, { key: "cut", kind: p.kind, url: "", ...img, cut: true });
-    await $fetch(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
-    await load();
+    await send(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
+    await refresh();
     const fresh = items.value.find((i) => i.id === itemId);
-    if (fresh && sheet.value?.id === itemId) sheet.value.photos = [...(fresh.photos ?? [])];
+    if (fresh && sheet.value?.id === itemId) sheet.value.photos = copyPhotos(fresh);
   } catch (err) {
     emit("error", `Couldn't remove the background: ${errText(err)}`);
   } finally {
@@ -575,10 +594,10 @@ async function setKind(p: SheetPhoto, kind: string) {
     return;
   }
   try {
-    await $fetch(`/api/admin/life/closet/photos/${p.id}`, { method: "PATCH", body: { kind } });
+    await send(`/api/admin/life/closet/photos/${p.id}`, { method: "PATCH", body: { kind } });
     const ph = sheet.value?.photos.find((x) => x.id === p.id);
     if (ph) ph.kind = kind;
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
@@ -591,27 +610,15 @@ async function removePhoto(p: SheetPhoto) {
   }
   if (!confirm("Delete this photo?")) return;
   try {
-    await $fetch(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
+    await send(`/api/admin/life/closet/photos/${p.id}`, { method: "DELETE" });
     if (sheet.value) sheet.value.photos = sheet.value.photos.filter((x) => x.id !== p.id);
-    await load();
+    await refresh();
   } catch (e) {
     emit("error", errText(e));
   }
 }
 
 // ---------- load + format ----------
-async function load() {
-  try {
-    const r = await $fetch<{ items: Item[]; body: Record<string, number>; today: string }>("/api/admin/life/closet");
-    items.value = r.items;
-    body.value = r.body;
-    todayStr.value = r.today;
-  } catch (e) {
-    emit("error", errText(e));
-  } finally {
-    loading.value = false;
-  }
-}
 const cover = (i: Item) => i.photos?.find((p) => p.kind === "front") ?? i.photos?.[0];
 const isCut = (p: Photo) => p.path?.endsWith(".png");
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -638,8 +645,6 @@ function errText(e: unknown) {
   const d = (e as { data?: { message?: string } })?.data;
   return d?.message || (e instanceof Error ? e.message : String(e));
 }
-
-onMounted(load);
 </script>
 
 <style scoped>
