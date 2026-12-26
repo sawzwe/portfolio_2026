@@ -106,6 +106,7 @@ const SECTIONS = [
     items: [
       { key: "Life", label: "Life", icon: "smile", to: { path: "/admin/life", query: {} } },
       { key: "Closet", label: "Closet", icon: "shirt", to: { path: "/admin/closet", query: {} } },
+      { key: "Skills", label: "Skills", icon: "layout-grid", to: { path: "/admin/skills", query: {} } },
     ],
   },
   {

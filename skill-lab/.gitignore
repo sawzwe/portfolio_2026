@@ -1,0 +1,6 @@
+node_modules
+out
+shots
+media
+rows.json
+__pycache__

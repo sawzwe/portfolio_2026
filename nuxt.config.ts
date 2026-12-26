@@ -11,7 +11,7 @@ export default defineNuxtConfig({
   },
   // The Life pages open from a copy saved on the device, which the server can't see.
   // Only these: /admin and the public pages are still rendered on the server.
-  routeRules: { "/admin/life": { ssr: false }, "/admin/closet": { ssr: false } },
+  routeRules: { "/admin/life": { ssr: false }, "/admin/closet": { ssr: false }, "/admin/skills": { ssr: false } },
   // The green screen with Buddy until the Life app has started (app/spa-loading-template.html).
   spaLoadingTemplate: true,
   modules: [
