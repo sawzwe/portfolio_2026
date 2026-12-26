@@ -1,0 +1,2 @@
+import * as tf from '@tensorflow/tfjs'; import Upscaler from 'upscaler'; import x4 from '@upscalerjs/esrgan-slim/4x';
+window.up = async (url) => { await tf.setBackend('cpu').catch(() => { }); await tf.ready(); const u = new Upscaler({ model: { ...x4, path: '/node_modules/@upscalerjs/esrgan-slim/models/x4/model.json' } }); const img = new Image(); img.src = url; await img.decode(); return await u.upscale(img, { patchSize: 48, padding: 4 }); };

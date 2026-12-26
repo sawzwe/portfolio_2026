@@ -22,6 +22,7 @@ const URLS = {
   growth: () => "/api/admin/life/body",
   workout: () => "/api/admin/life/workouts",
   closet: () => "/api/admin/life/closet",
+  skills: () => "/api/admin/skills",
 };
 export type LifeRoot = keyof typeof URLS;
 /** Saving on one page changes what these others show. */

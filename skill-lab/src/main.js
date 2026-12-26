@@ -1,0 +1,22 @@
+import * as THREE from 'three';
+import { World } from './world.js';
+import { GBuffer } from './gbuffer.js';
+import { STYLES as ART } from './styles.js';
+import { FX } from './fx.js';
+import { LOOKS } from './looks.js';
+const STYLES = { ...ART, ...FX, ...LOOKS };
+const cv = document.createElement('canvas'), ov = document.createElement('canvas'), out = document.createElement('canvas'); document.body.append(out);
+const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.LinearSRGBColorSpace;
+export function lights(scene, { sun = 0xffffff, si = 2.6, pos = [18, 26, 14], sky = 0xbfd4ff, ground = 0x6b7a55, hi = 1.1, shadow = true } = {}) { const d = new THREE.DirectionalLight(sun, si); d.position.set(...pos); d.target.position.set(0, 0, -6); scene.add(d, d.target); if (shadow) { d.castShadow = true; d.shadow.mapSize.set(2048, 2048); Object.assign(d.shadow.camera, { left: -38, right: 38, top: 34, bottom: -34, near: 1, far: 100 }); d.shadow.bias = -.0006; d.shadow.normalBias = .06; } const h = new THREE.HemisphereLight(sky, ground, hi); scene.add(h); return { d, h }; }
+const cam = new THREE.PerspectiveCamera(34, 1.6, 1, 200); let cur, G, comp, key = '';
+function setup(name, w, h) { const S = STYLES[name]; const k = name + w; if (k === key) return S; key = k; const q = S.ss ?? (S.direct ? 1.5 : 1); const [bw, bh] = S.size ? S.size : [w * q, h * q]; r.setSize(bw, bh, false); G = new GBuffer(r, bw, bh); cur = S.make ? S.make(THREE, r) : new World(S.world); cur.scene.background = new THREE.Color(S.sky ?? 0xbfdcee); if (S.light !== null) cur.L = lights(cur.scene, S.light); S.init?.(cur, THREE, r); comp = S.compose?.(r, cur.scene, cam, bw, bh); return S; }
+window.names = Object.keys(STYLES);
+window.draw = async (name, t = 0, w = 960, h = 600) => { await window.ready; // t: 0..1 of the loop
+  await document.fonts.ready; const S = setup(name, w, h); if (S.fps) t = Math.floor(t * S.fps * 4 + 1e-6) / (S.fps * 4); const ph = t * Math.PI * 2; cur.pose(ph); const c = S.cam ?? { p: [0, 10.6, 28], l: [0, 4.3, -4] }; cam.position.set(c.p[0] + Math.sin(ph) * (S.sway ?? .45), c.p[1], c.p[2]); cam.lookAt(...c.l); S.frame?.(cur, ph, THREE); cam.updateMatrixWorld();
+  if (comp) { r.setRenderTarget(null); r.toneMapping = S.tone ?? THREE.ACESFilmicToneMapping; r.outputColorSpace = THREE.SRGBColorSpace; comp.render(); r.outputColorSpace = THREE.LinearSRGBColorSpace; } else if (S.direct) { r.setRenderTarget(null); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = S.tone ?? THREE.NoToneMapping; r.render(cur.scene, cam); r.outputColorSpace = THREE.LinearSRGBColorSpace; } else { G.capture(cur, cam); if (S.pre) S.pre(G, THREE, ph); G.post(S.frag, { uT: t * 4, uPh: ph, ...(S.uniforms ?? {}) }); }
+  out.width = w; out.height = h; const x = out.getContext('2d'); x.imageSmoothingEnabled = !S.size; x.imageSmoothingQuality = 'high'; x.drawImage(cv, 0, 0, w, h); x.save(); x.scale(w / 960, h / 600); S.ink?.(x, ph, t); x.restore(); return out.toDataURL('image/jpeg', .95); };
+window.tris = () => r.info.render.triangles;
+
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+window.glb = async (name) => { await window.ready; setup(name, 960, 600); cur.pose(.86 * 6.28); cur.scene.updateMatrixWorld(true); const root = new THREE.Group(); const mats = new Map(); cur.scene.traverse((m) => { if (!m.isMesh || !m.userData.kind) return; const key = m.userData.kind; const mat = mats.get(key) ?? mats.set(key, new THREE.MeshStandardMaterial({ name: key, color: m.material.color, vertexColors: key === 'land' })).get(key); const n = m.isInstancedMesh ? m.count : 1; const M = new THREE.Matrix4(); for (let i = 0; i < n; i++) { if (m.isInstancedMesh) { m.getMatrixAt(i, M); M.premultiply(m.matrixWorld); } else M.copy(m.matrixWorld); const q = new THREE.Mesh(m.geometry, mat); q.name = key; M.decompose(q.position, q.quaternion, q.scale); root.add(q); } }); const buf = await new GLTFExporter().parseAsync(root, { binary: true }); let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+import { getHeights } from './looks.js'; window.heights = async (which) => { await window.ready; const h = getHeights()[which]; return Array.from(h, (v) => Math.round(v * 100) / 100); };

@@ -1,4 +1,4 @@
-<!-- components/LifeShell.vue — the frame of the Life app and the closet: the page head, no accidental zoom, and on a
+<!-- components/LifeShell.vue — the frame of the Life app, the closet and the skill sheet: the page head, no accidental zoom, and on a
      wide screen one title row with the way back and the menu. The phone's header and tab bar come in through the slots. -->
 <template>
   <div class="ls">
@@ -13,8 +13,8 @@
           <path d="M50 14C74 14 90 32 90 56C90 78 76 88 50 88C24 88 10 78 10 56C10 32 26 14 50 14Z" fill="currentColor" />
           <path d="M27 53q7-9 14 0M59 53q7-9 14 0M41 66q9 9 18 0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
-        <LifeIcon v-else name="shirt" :size="22" />
-        {{ app === "life" ? "Life" : "Closet" }}
+        <LifeIcon v-else :name="app === 'closet' ? 'shirt' : 'grid'" :size="22" />
+        {{ { life: "Life", closet: "Closet", skills: "Skills" }[app] }}
         <svg width="10" height="16" viewBox="0 0 10 16" class="updown" aria-hidden="true"><path d="M2 6l3-3 3 3M2 10l3 3 3-3" /></svg>
       </button>
     </header>
@@ -28,8 +28,9 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import "~/assets/css/life.css";
 import { useSendOutbox } from "~/composables/useSignOut";
+import type { LifeApp } from "~/utils/lifeIcons";
 
-defineProps<{ app: "life" | "closet"; title: string; sub?: string; back?: string }>();
+defineProps<{ app: LifeApp; title: string; sub?: string; back?: string }>();
 const menu = ref(false);
 defineExpose({ openMenu: () => { menu.value = true; } });
 

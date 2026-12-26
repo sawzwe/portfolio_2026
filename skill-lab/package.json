@@ -1,0 +1,29 @@
+{
+  "name": "skill-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --outfile=out/main.js --format=iife --external:node:module --external:module --external:fs --external:path --external:crypto"
+  },
+  "dependencies": {
+    "@fontsource/bangers": "^6.0.0",
+    "@fontsource/caveat": "^6.0.0",
+    "@fontsource/patrick-hand": "^6.0.0",
+    "@fontsource/press-start-2p": "^6.0.0",
+    "@imgly/background-removal-node": "^1.4.5",
+    "@recast-navigation/core": "^0.44.0",
+    "@recast-navigation/generators": "^0.44.0",
+    "@recast-navigation/three": "^0.44.0",
+    "@tensorflow/tfjs": "^4.22.0",
+    "@upscalerjs/esrgan-slim": "^1.0.0",
+    "esbuild": "^0.28.2",
+    "fastnoise-lite": "^1.1.1",
+    "gifenc": "^1.0.3",
+    "jolt-physics": "^1.1.2",
+    "meshoptimizer": "^1.3.0",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0",
+    "upscaler": "^1.0.0"
+  }
+}

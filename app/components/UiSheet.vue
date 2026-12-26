@@ -5,7 +5,7 @@
 <template>
   <Teleport to="body">
     <Transition name="uis">
-      <div v-if="open" ref="root" class="uis" :class="{ kb: keyboard }" :style="frame">
+      <div v-if="open" ref="root" class="uis" :class="{ kb: keyboard, wide }" :style="frame">
         <div class="uis-dim" @click="emit('close')" />
         <div ref="panel" class="uis-panel" role="dialog" aria-modal="true" :aria-labelledby="titleId" tabindex="-1">
           <div class="uis-grab" aria-hidden="true" />
@@ -24,7 +24,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from "vue";
 
-const props = defineProps<{ open: boolean; title: string }>();
+const props = defineProps<{ open: boolean; title: string; /** Room for big pictures on a computer. */ wide?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const titleId = useId();
@@ -178,6 +178,7 @@ onBeforeUnmount(stop);
 @media (min-width: 700px) {
   .uis { align-items: center; }
   .uis-panel { width: 440px; max-height: min(86dvh, 100% - 32px); border-radius: 18px; }
+  .uis.wide .uis-panel { width: min(1240px, 100% - 48px); max-height: calc(100dvh - 48px); }
   .uis-grab { display: none; }
   .uis-head { padding: 10px 10px 4px 20px; }
 }

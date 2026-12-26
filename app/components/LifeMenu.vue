@@ -11,12 +11,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useSignOut } from "~/composables/useSignOut";
+import type { LifeApp } from "~/utils/lifeIcons";
 
-const props = defineProps<{ open: boolean; app: "life" | "closet" }>();
+const props = defineProps<{ open: boolean; app: LifeApp }>();
 const emit = defineEmits<{ close: [] }>();
 const signOut = useSignOut();
 const items = computed(() => [
-  props.app === "life" ? { title: "Closet", icon: "shirt", to: "/admin/closet" } : { title: "Life", icon: "today", to: "/admin/life" },
+  ...[
+    { app: "life", title: "Life", icon: "today", to: "/admin/life" },
+    { app: "closet", title: "Closet", icon: "shirt", to: "/admin/closet" },
+    { app: "skills", title: "Skills", icon: "grid", to: "/admin/skills" },
+  ].filter((x) => x.app !== props.app),
   ...(props.app === "life" ? [{ title: "Habits and history", icon: "time", to: "/admin/life?tab=habits" }] : []),
   { title: "Job applications", icon: "briefcase", to: "/admin?tab=Applications" },
   { title: "Portfolio", icon: "person", to: "/admin?tab=Projects" },

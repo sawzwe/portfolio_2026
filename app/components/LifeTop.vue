@@ -34,9 +34,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { useToday } from "~/composables/useToday";
+import type { LifeApp } from "~/utils/lifeIcons";
 import { GOAL, SPEND_POINTS, TASK_LIMIT, TASK_POINTS, WEIGH_POINTS, isCare, isWorkout } from "#shared/today";
 
-defineProps<{ title: string; back?: "today" | "body"; app: "life" | "closet" }>();
+defineProps<{ title: string; back?: "today" | "body"; app: LifeApp }>();
 const { data, standing } = useToday(() => {}); // the page itself says when loading fails
 const sheet = ref<"" | "streak" | "menu">("");
 
