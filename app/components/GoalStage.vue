@@ -127,10 +127,15 @@ function tap(g: Goal, e: Event) {
   pop((e.currentTarget as HTMLElement).querySelector(".face"), 0.8);
   tryGoal(g);
 }
-const show = () => { if (!wide.value) stage.value?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" }); };
+/** Bring him into view. Says how long that takes. */
+function bringIn(): number {
+  if (wide.value && stage.value!.getBoundingClientRect().bottom > window.innerHeight * 0.6) return 0;
+  stage.value?.scrollIntoView({ behavior: calm() ? "auto" : "smooth", block: "center" });
+  return 450;
+}
 defineExpose({
-  try: () => { show(); later(() => tryGoal(), wide.value ? 0 : 450); },
-  admire: () => { show(); void puppet?.admire(); },
+  try: () => later(() => tryGoal(), bringIn()),
+  admire: () => { bringIn(); void puppet?.admire(); },
   levelUp: () => pop(badge.value?.$el, 1.6),
 });
 

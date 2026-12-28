@@ -3,7 +3,7 @@
 // Every goal has five steps, done in order. Each one is worth points (shared/today.ts) and a layer of the goal's badge.
 import { shiftDay } from "./spending";
 
-export const GOAL_GROUPS = ["Body", "Create", "Learn"] as const;
+export const GOAL_GROUPS = ["Strength", "Spirit", "Intellect"] as const;
 export type GoalGroup = (typeof GOAL_GROUPS)[number];
 export const SLOTS = 8;
 export const STEPS = 5;

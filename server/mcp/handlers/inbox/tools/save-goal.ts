@@ -17,7 +17,7 @@ export default defineMcpTool({
   inputSchema: {
     goal: z.string().optional().describe("The goal to change, by name or id. Leave out to add a new one."),
     name: z.string().min(1).max(24).optional().describe("New name. Needed for a new goal."),
-    group: z.enum(GOAL_GROUPS).optional().describe("Body for sport and health, Create for making things and music, Learn for studying."),
+    group: z.enum(GOAL_GROUPS).optional().describe("Strength for sport and the body, Spirit for creating and entertainment (music, video, his channel), Intellect for learning."),
     steps: z.array(z.object({
       title: z.string().min(1).max(60).describe("What done looks like, e.g. \"Hold 15 seconds\"."),
       short: z.string().max(14).optional().describe("Up to 14 letters, shown under the step in the tree."),

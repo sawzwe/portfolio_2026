@@ -4,7 +4,7 @@
   <div class="goals lf">
     <div v-if="loading" class="wait" aria-busy="true" aria-label="Loading"><div /><div /></div>
     <template v-else-if="data">
-      <div class="top">
+      <div ref="top" class="top">
         <GoalStage ref="stage" v-model:share="share" :goals="goals" :today="today" :picked="picked" :wear="wear" @pick="(id: string) => pick(id)" />
         <div class="side">
           <section v-if="wide && goal" class="lf-card"><GoalStepCard :key="goal.id + step" :goal="goal" :goals="goals" :step="step" :busy="busy" @finish="finish" @undo="undo" @try="stage?.try()" @edit="edit(goal)" /></section>
@@ -63,7 +63,7 @@
       </div>
     </template>
 
-    <!-- One step, on a phone -->
+    <!-- One step -->
     <UiSheet :open="sheet === 'step'" :title="goal?.name ?? ''" @close="sheet = ''">
       <GoalStepCard v-if="goal" :goal="goal" :goals="goals" :step="step" :busy="busy" @finish="finish" @undo="undo" @try="sheet = ''; stage?.try()" @edit="edit(goal)" />
     </UiSheet>
@@ -108,7 +108,8 @@ import type GoalStageView from "./GoalStage.vue";
 const emit = defineEmits<{ error: [string]; message: [string] }>();
 const { today, data, loading, setStep, saveGoal, removeGoal, logGain, saveSkills } = useGoals((m) => emit("error", m));
 const wide = useWide();
-const COLUMNS: GoalGroup[][] = [["Body"], ["Create", "Learn"]];
+const COLUMNS: GoalGroup[][] = [["Strength"], ["Spirit", "Intellect"]];
+const top = ref<HTMLElement>();
 const stage = ref<InstanceType<typeof GoalStageView>>();
 
 const goals = computed(() => data.value?.goals ?? []);
@@ -119,7 +120,7 @@ const share = ref(0);
 const on = computed(() => (share.value > 0 ? lookAhead(today.value, share.value) : undefined));
 
 // ---------- picking ----------
-const pickedId = ref(""), step = ref(0), group = ref<GoalGroup>("Body");
+const pickedId = ref(""), step = ref(0), group = ref<GoalGroup>("Strength");
 const goal = computed(() => goals.value.find((g) => g.id === pickedId.value) ?? null);
 const picked = computed(() => goal.value?.id ?? "");
 function pick(id: string, i?: number) {
@@ -131,7 +132,8 @@ function pick(id: string, i?: number) {
 }
 function pickStep(id: string, i: number) {
   pick(id, i);
-  if (wide.value) stage.value?.try();
+  // The step is shown next to the chart. When that is scrolled away, or on a phone, it opens on top.
+  if (wide.value && top.value!.getBoundingClientRect().bottom > window.innerHeight * 0.6) stage.value?.try();
   else sheet.value = "step";
 }
 // Starts on the step that is due first.

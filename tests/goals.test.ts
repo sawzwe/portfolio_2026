@@ -7,7 +7,7 @@ import { dayPoints } from "../shared/today";
 
 const TODAY = "2026-12-28";
 const goal = (o: Partial<Goal> & { id: string }, done = 0): Goal => ({
-  name: o.id, grp: "Body", art: "star", slot: 1, after_id: null, after_step: null,
+  name: o.id, grp: "Strength", art: "star", slot: 1, after_id: null, after_step: null,
   steps: ["2027-02-28", "2027-04-30", "2027-07-31", "2027-09-30", "2027-12-31"].map((due, i) => ({ title: `Step ${i + 1}`, short: `S${i + 1}`, due, done_on: i < done ? "2026-12-28" : null })), ...o,
 });
 const run: Gain = { id: "r", name: "5 km", unit: "time", lower_better: true, weight: false, plan: [{ day: "2027-04-30", value: 1979 }, { day: "2027-12-31", value: 1740 }], logs: [{ day: "2026-11-30", value: 2140 }] };
