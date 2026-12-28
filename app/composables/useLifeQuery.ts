@@ -12,7 +12,7 @@ import { persistQueryClientRestore, persistQueryClientSave, type PersistedClient
 import { bangkokDay } from "#shared/spending";
 
 /** Change this when the shape of any Life API answer changes: older saved copies are then ignored. */
-const BUSTER = "life-3";
+const BUSTER = "life-4";
 const MAX_AGE = 30 * 86_400_000;
 
 const URLS = {
@@ -23,11 +23,12 @@ const URLS = {
   workout: () => "/api/admin/life/workouts",
   closet: () => "/api/admin/life/closet",
   skills: () => "/api/admin/skills",
+  goals: () => "/api/admin/life/goals",
 };
 export type LifeRoot = keyof typeof URLS;
 /** Saving on one page changes what these others show. */
 const ALSO: Partial<Record<LifeRoot, LifeRoot[]>> = {
-  today: ["habits"], habits: ["today"], workout: ["today"], growth: ["today"], spending: ["today"],
+  today: ["habits", "goals"], habits: ["today"], workout: ["today"], growth: ["today", "goals"], spending: ["today"], goals: ["today"], closet: ["goals"],
 };
 export type LifeKey = [LifeRoot, ...string[]];
 type SendOptions = { method: "POST" | "PATCH" | "DELETE"; body?: unknown; query?: Record<string, unknown>; headers?: Record<string, string>; timeout?: number; keepalive?: boolean };

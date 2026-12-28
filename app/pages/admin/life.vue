@@ -4,7 +4,8 @@
      On a computer: one dashboard, and each of its cards opens a full page. -->
 <template>
   <LifeShell app="life" :title="wide && tab === 'today' ? weekday : page.title" :sub="wide && tab === 'today' ? date : ''" :back="tab === 'today' ? undefined : '/admin/life'">
-    <template #phone-top><LifeTop :title="page.title || weekday" :back="page.back" app="life" /></template>
+    <template #phone-top><LifeTop :title="page.title || weekday" :back="page.back" :points="tab === 'goals'" app="life" /></template>
+    <template v-if="tab === 'goals'" #actions><PointsPill /></template>
     <p v-if="note" class="lf-toast" :class="{ bad: note.bad }" :role="note.bad ? 'alert' : 'status'" @click="note = null">{{ note.text }}</p>
     <component :is="(wide && page.wide) || page.view" :key="tab" @error="(m: string) => say(m, true)" @message="(m: string) => say(m)" />
     <template #phone-bottom><LifeTabs :active="page.back ?? tab" /></template>
@@ -13,7 +14,7 @@
 
 <script setup lang="ts">
 import { computed, watch, type Component } from "vue";
-import { LifeBody, LifeBodyWide, LifeDashboard, LifeGrowth, LifeHabits, LifeSpending, LifeToday, LifeWants, LifeWorkout } from "#components";
+import { LifeBody, LifeBodyWide, LifeDashboard, LifeGrowth, LifeHabits, LifeSpending, LifeToday, LifeWants, LifeWorkout, LazyLifeGoals } from "#components";
 import { useBangkokToday } from "~/composables/useLifeQuery";
 import { useToast } from "~/composables/useToast";
 import { useWide } from "~/composables/useWide";
@@ -22,12 +23,13 @@ definePageMeta({ layout: false });
 useHead({ title: "Life" });
 
 /** `back`: the phone tab a page belongs to. `wide`: what a computer shows instead. */
-interface Page { title: string; view: Component; wide?: Component; back?: "today" | "body" }
+interface Page { title: string; view: Component; wide?: Component; back?: "today" | "body" | "goals" }
 const PAGES: Record<string, Page> = {
   today: { title: "", view: LifeToday, wide: LifeDashboard },
   spending: { title: "Money", view: LifeSpending },
   body: { title: "Body", view: LifeBody, wide: LifeBodyWide },
-  goals: { title: "Goals", view: LifeWants },
+  goals: { title: "Goals", view: LazyLifeGoals },
+  wants: { title: "Wants", view: LifeWants, back: "goals" },
   habits: { title: "Habits", view: LifeHabits, back: "today" },
   workout: { title: "Workouts", view: LifeWorkout, wide: LifeBodyWide, back: "body" },
   growth: { title: "Measurements", view: LifeGrowth, wide: LifeBodyWide, back: "body" },

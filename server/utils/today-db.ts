@@ -6,6 +6,7 @@ import {
   SEED, START, closeDay, dayPoints, isWorkout, pointsToday, spentPoints, wantState, weekdayOf, withToday, workoutShare,
   type DayLog, type PastDay, type Task, type TodayData, type Want,
 } from "#shared/today";
+import { stepDaysDone } from "./goals-db";
 import { deleteExpense, getLogs, listHabits, readAll, saveEntries, spendingMonth, today } from "./life-db";
 import { portfolioDb } from "./portfolio-db";
 import { listPlans } from "./workout-db";
@@ -37,7 +38,7 @@ export async function todayData(): Promise<TodayData> {
   const t = today();
   const db = portfolioDb();
   // The database is a trip away, so everything is asked for at once.
-  const [habits, logs, sessions, weights, spendDays, tasks, wants, plans, month, jobs] = await Promise.all([
+  const [habits, logs, sessions, weights, spendDays, tasks, wants, plans, month, jobs, stepDays] = await Promise.all([
     listHabits({ includeInactive: true }),
     getLogs(START, t),
     readAll<{ day: string; plan_name: string; sets_done: number; sets_total: number }>("Could not read workouts", (a, b) =>
@@ -50,6 +51,7 @@ export async function todayData(): Promise<TodayData> {
     listTasks(), listWants(), listPlans(), spendingMonth(t.slice(0, 7)),
     readAll<{ status: string; applied_at: string | null }>("Could not read job applications", (a, b) =>
       db.from("job_applications").select("status,applied_at").order("id").range(a, b)),
+    stepDaysDone(),
   ]);
 
   const group = <T>(rows: T[], dayOf: (r: T) => string | null) => {
@@ -71,6 +73,7 @@ export async function todayData(): Promise<TodayData> {
     weighed: weightOn.has(day),
     spendingLogged: spent.has(day),
     tasksDone: tasksOn(day).length,
+    stepsDone: stepDays.filter((d) => d === day).length,
   });
 
   let standing = SEED;
@@ -101,6 +104,7 @@ export async function todayData(): Promise<TodayData> {
     weight: weightOn.get(t) ?? null,
     spendingLogged: spent.has(t),
     tasks: tasks.filter((x) => !x.done_on || x.done_on === t),
+    stepsDone: stepDays.filter((d) => d === t).length,
     wants,
     room: { budget: budgetLeft, money: month.balance.expected },
     jobs: {

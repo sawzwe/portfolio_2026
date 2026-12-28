@@ -2,6 +2,7 @@
 // Points come from what was logged, so nothing is stored twice and a late tick still counts.
 // A day needs 40 points. Teeth, skincare, a weigh-in and logging spending together give about 20,
 // so it takes a workout, a run, job applications or a few tasks to get there.
+import { STEP_POINTS } from "./goals";
 import { shiftDay } from "./spending";
 
 export const GOAL = 40;
@@ -84,10 +85,12 @@ export interface DayLog {
   weighed: boolean;
   spendingLogged: boolean;
   tasksDone: number;
+  /** Steps of his goals finished that day. */
+  stepsDone: number;
 }
 export function dayPoints(d: DayLog): number {
   const habits = d.habits.reduce((n, h) => n + Math.round(h.points * h.count * (h.workout ? d.workoutShare : 1)), 0);
-  return habits + (d.weighed ? WEIGH_POINTS : 0) + (d.spendingLogged ? SPEND_POINTS : 0) + Math.min(d.tasksDone, TASK_LIMIT) * TASK_POINTS;
+  return habits + (d.weighed ? WEIGH_POINTS : 0) + (d.spendingLogged ? SPEND_POINTS : 0) + Math.min(d.tasksDone, TASK_LIMIT) * TASK_POINTS + d.stepsDone * STEP_POINTS;
 }
 
 // ---------- the streak ----------
@@ -150,6 +153,8 @@ export interface TodayData {
   spendingLogged: boolean;
   /** Not done yet, or done today. */
   tasks: Task[];
+  /** Steps of his goals finished today. */
+  stepsDone: number;
   wants: Want[];
   room: Room;
   /** From the job tracker. */
@@ -162,6 +167,7 @@ const logOf = (d: TodayData): DayLog => ({
   weighed: d.weight !== null,
   spendingLogged: d.spendingLogged,
   tasksDone: d.tasks.filter((t) => t.done_on === d.today).length,
+  stepsDone: d.stepsDone,
 });
 export const pointsToday = (d: TodayData) => dayPoints(logOf(d));
 
@@ -178,7 +184,7 @@ export function catchUp(d: TodayData, today: string): TodayData {
   return {
     ...d, today, standing, past,
     habits: d.habits.map((h) => ({ ...h, count: 0, eveningOnly: false })),
-    workoutShare: 1, workoutName: "", plans: [], weight: null, spendingLogged: false,
+    workoutShare: 1, workoutName: "", plans: [], weight: null, spendingLogged: false, stepsDone: 0,
     tasks: d.tasks.filter((t) => !t.done_on),
   };
 }

@@ -8,6 +8,7 @@
         <svg width="11" height="18" viewBox="0 0 11 18" aria-hidden="true"><path d="M9.5 1.5L2 9l7.500 7.500" /></svg>
       </NuxtLink>
       <div class="titles"><h1>{{ title }}</h1><p v-if="sub">{{ sub }}</p></div>
+      <slot name="actions" />
       <button type="button" class="app" @click="menu = true">
         <svg v-if="app === 'life'" width="28" height="28" viewBox="0 0 100 100" aria-hidden="true">
           <path d="M50 14C74 14 90 32 90 56C90 78 76 88 50 88C24 88 10 78 10 56C10 32 26 14 50 14Z" fill="currentColor" />

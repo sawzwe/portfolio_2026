@@ -5,7 +5,7 @@ import {
 } from "../shared/today";
 
 const care = (count: number): DayLog["habits"] => Array.from({ length: 4 }, () => ({ points: 2, count, workout: false }));
-const day = (o: Partial<DayLog> = {}): DayLog => ({ habits: [], workoutShare: 1, weighed: false, spendingLogged: false, tasksDone: 0, ...o });
+const day = (o: Partial<DayLog> = {}): DayLog => ({ habits: [], workoutShare: 1, weighed: false, spendingLogged: false, tasksDone: 0, stepsDone: 0, ...o });
 
 describe("points", () => {
   it("daily care, a weigh-in and logging spending are only half a day", () => {
@@ -106,6 +106,7 @@ describe("a saved copy from an earlier day", () => {
   const d: TodayData = {
     today: "2026-12-24", standing: SEED, past: [], habits: [habit], workoutShare: 1, workoutName: "Pull", plans: [{ id: "p", name: "Pull" }], weight: 51.2, spendingLogged: true,
     tasks: [{ id: "1", title: "x", day: "2026-12-24", done_on: "2026-12-24" }, { id: "2", title: "y", day: "2026-12-24", done_on: null }],
+    stepsDone: 0,
     wants: [], room: { budget: null, money: null }, jobs: { total: 0, active: 0, week: 0, last: null },
   };
   it("closes the days in between and starts today empty", () => {
