@@ -1,4 +1,4 @@
-<!-- components/LifeWants.vue — the Goals tab for now: points to spend and the things to spend them on.
+<!-- components/LifeWants.vue — under Goals: points to spend and the things to spend them on.
      A want opens up when he has the points and this month's budget and his accounts have room for it. -->
 <template>
   <div class="lf wide">

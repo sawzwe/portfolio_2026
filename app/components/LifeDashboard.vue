@@ -40,7 +40,7 @@
     </section>
 
     <section class="card wants">
-      <DashHead title="Wants" tab="goals" :side="`${Math.max(0, toSpend).toLocaleString('en-US')} points`" />
+      <DashHead title="Wants" tab="wants" :side="`${Math.max(0, toSpend).toLocaleString('en-US')} points`" />
       <ul v-if="data">
         <li v-for="w in wants" :key="w.id">
           <div><span>{{ w.name }}</span><span class="note">{{ wantPrice(w) }}</span></div>
@@ -50,7 +50,18 @@
         <li v-if="!wants.length" class="note">Add something you'd like to buy or do, and pay for it with points.</li>
       </ul>
       <div v-else class="sk" />
-      <NuxtLink v-if="data && !wants.length" :to="{ path: '/admin/life', query: { tab: 'goals' } }" class="add">Add a want</NuxtLink>
+      <NuxtLink v-if="data && !wants.length" :to="{ path: '/admin/life', query: { tab: 'wants' } }" class="add">Add a want</NuxtLink>
+    </section>
+
+    <section v-if="goals?.length" class="card goals">
+      <DashHead title="Goals" tab="goals" :side="`${totalDone(goals)} of ${activeGoals(goals).length * STEPS} steps`" />
+      <ul v-if="upNext.length">
+        <li v-for="n in upNext" :key="n.goal.id">
+          <span class="tile" :style="{ background: goalColor(n.goal.grp) }"><LifeIcon :name="goalIcon(n.goal.art)" :size="22" /></span>
+          <div><strong>{{ n.step.title }}</strong><span class="note">{{ n.goal.name }}, {{ n.step.due < today ? "was due" : "by" }} {{ shortDay(n.step.due) }}</span></div>
+        </li>
+      </ul>
+      <p v-else class="note">Every step is done.</p>
     </section>
 
     <section class="card habits">
@@ -77,8 +88,11 @@ import { computed } from "vue";
 import { setsIn, shortDay, useBody } from "~/composables/useBody";
 import { useHabits } from "~/composables/useHabits";
 import { useSpendingMonth } from "~/composables/useSpending";
+import { useGoals } from "~/composables/useGoals";
 import { useToday } from "~/composables/useToday";
+import { goalColor, goalIcon } from "~/utils/goalLooks";
 import { wantPrice, wantText, wantsToShow } from "~/utils/wants";
+import { STEPS, activeGoals, nextSteps, totalDone } from "#shared/goals";
 import { baht, daysInMonth, shiftDay, summarize } from "#shared/spending";
 import { wantState, type Want } from "#shared/today";
 
@@ -126,17 +140,22 @@ const changeText = computed(() => {
 const stateOf = (w: Want) => wantState(w, toSpend.value, data.value!.room);
 const wants = computed(() => wantsToShow(data.value?.wants ?? [], stateOf).slice(0, 3));
 
+// ---------- goals ----------
+const { data: goalsData } = useGoals(fail);
+const goals = computed(() => goalsData.value?.goals);
+const upNext = computed(() => nextSteps(goals.value ?? []).slice(0, 3));
+
 // ---------- habits ----------
 const { habits, loading: habitsLoading, tick } = useHabits(fail);
 const week = computed(() => Array.from({ length: 7 }, (_, i) => shiftDay(today.value, i - 6)));
 </script>
 
 <style scoped>
-.dash { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "day money" "day streak" "body wants" "habits habits" "jobs jobs"; align-items: stretch; }
+.dash { display: grid; gap: 20px; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "day money" "day streak" "body wants" "goals goals" "habits habits" "jobs jobs"; align-items: stretch; }
 @media (min-width: 1160px) {
-  .dash { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "day money streak" "day body wants" "habits habits jobs"; }
+  .dash { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "day money streak" "day body wants" "goals goals goals" "habits habits jobs"; }
 }
-.day { grid-area: day; } .money { grid-area: money; } .streak { grid-area: streak; } .body { grid-area: body; } .wants { grid-area: wants; } .habits { grid-area: habits; } .jobs { grid-area: jobs; }
+.day { grid-area: day; } .money { grid-area: money; } .streak { grid-area: streak; } .body { grid-area: body; } .wants { grid-area: wants; } .goals { grid-area: goals; } .habits { grid-area: habits; } .jobs { grid-area: jobs; }
 .card { min-width: 0; padding: 24px; border-radius: var(--lf-r, 24px); background: var(--lf-card); }
 .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 16px; font-size: 15px; line-height: 20px; color: var(--lf-sec); }
 .head h2 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; color: var(--lf-ink); }
@@ -178,6 +197,12 @@ ul { list-style: none; margin: -8px 0 0; padding: 0; }
 .bar { display: block; height: 6px; margin: 8px 0 6px; border-radius: 3px; background: var(--lf-track); overflow: hidden; }
 .bar i { display: block; height: 100%; border-radius: 3px; background: var(--lf-tint); }
 .add { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: var(--lf-soft); color: var(--lf-tint); font-size: 15px; font-weight: 600; }
+
+.goals ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 0; }
+.goals li { display: flex; align-items: center; gap: 12px; min-width: 0; font-size: 15px; line-height: 20px; }
+.goals li div { min-width: 0; }
+.goals strong { display: block; font-weight: 600; }
+.tile { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 13px; color: #fff; }
 
 .habits { padding-bottom: 12px; }
 dl { margin: 0; }

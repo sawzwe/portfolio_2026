@@ -6,7 +6,8 @@
       <svg width="11" height="18" viewBox="0 0 11 18" aria-hidden="true"><path d="M9.5 1.5L2 9l7.500 7.500" /></svg>
     </NuxtLink>
     <h1 :class="{ small: back }">{{ title }}</h1>
-    <button v-if="standing && app === 'life'" type="button" class="pill" :aria-label="`${standing.streak} day streak`" @click="sheet = 'streak'">
+    <PointsPill v-if="points" />
+    <button v-else-if="standing && app === 'life'" type="button" class="pill" :aria-label="`${standing.streak} day streak`" @click="sheet = 'streak'">
       <LifeIcon name="flame" :size="22" class="flame" />{{ standing.streak }}
     </button>
     <button type="button" class="round" aria-label="More pages and settings" @click="sheet = 'menu'">S</button>
@@ -35,9 +36,10 @@
 import { computed, ref } from "vue";
 import { useToday } from "~/composables/useToday";
 import type { LifeApp } from "~/utils/lifeIcons";
+import { STEP_POINTS } from "#shared/goals";
 import { GOAL, SPEND_POINTS, TASK_LIMIT, TASK_POINTS, WEIGH_POINTS, isCare, isWorkout } from "#shared/today";
 
-defineProps<{ title: string; back?: "today" | "body"; app: LifeApp }>();
+defineProps<{ title: string; back?: "today" | "body" | "goals"; /** His points in place of the streak, on Goals. */ points?: boolean; app: LifeApp }>();
 const { data, standing } = useToday(() => {}); // the page itself says when loading fails
 const sheet = ref<"" | "streak" | "menu">("");
 
@@ -50,6 +52,7 @@ const rules = computed(() => {
     ...(care.length ? [["Teeth, skincare and other care", `${Math.max(...care.map((h) => h.points))} each time`]] : []),
     ["Weigh in", `${WEIGH_POINTS}`],
     ["Log spending", `${SPEND_POINTS}`],
+    ["Finish a goal step", `${STEP_POINTS}`],
   ];
 });
 </script>
