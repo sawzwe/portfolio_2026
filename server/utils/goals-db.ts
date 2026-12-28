@@ -13,8 +13,10 @@ function no(message: string, statusCode = 400): never {
   throw createError({ statusCode, message });
 }
 
+/** What the groups were called before 0018_goal_groups.sql. */
+const OLD_GROUPS: Record<string, GoalGroup> = { Body: "Strength", Create: "Spirit", Learn: "Intellect" };
 const toGoal = (r: Row): Goal => ({
-  id: String(r.id), name: String(r.name), grp: r.grp as GoalGroup, art: (r.art as GoalArt) || "star",
+  id: String(r.id), name: String(r.name), grp: OLD_GROUPS[String(r.grp)] ?? (r.grp as GoalGroup), art: (r.art as GoalArt) || "star",
   slot: r.slot == null ? null : Number(r.slot), after_id: (r.after_id as string) ?? null, after_step: r.after_step == null ? null : Number(r.after_step),
   steps: (r.steps as GoalStep[]).map((s) => ({ title: s.title, short: s.short, due: s.due, done_on: s.done_on ?? null })),
 });

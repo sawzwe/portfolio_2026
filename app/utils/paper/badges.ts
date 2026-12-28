@@ -3,7 +3,7 @@
 import type { Goal, GoalArt, GoalGroup } from "#shared/goals";
 import { circle, cutPaper, polygon, shadow, type Box, type Ctx, type Shape } from "./paper";
 
-export const GROUP_COLORS: Record<GoalGroup, string> = { Body: "#c94f2f", Create: "#6b3f8f", Learn: "#1f6f8b" };
+export const GROUP_COLORS: Record<GoalGroup, string> = { Strength: "#c94f2f", Spirit: "#6b3f8f", Intellect: "#1f6f8b" };
 const GOLD = "#e2a83a";
 
 /** bg = the disc, layers = four sheets of a 200 x 200 scene, the last one is the figure. blank = what a blank badge hints at. */

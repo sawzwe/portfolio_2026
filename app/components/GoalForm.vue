@@ -32,7 +32,7 @@ const FIRST = ["2027-02", "2027-04", "2027-07", "2027-09", "2027-12"];
 /** Steps nobody has written yet. */
 const isBlank = (t: string) => /^Step \d$/.test(t);
 
-const name = ref(props.goal?.name ?? ""), grp = ref<GoalGroup>(props.goal?.grp ?? "Body"), swap = ref("");
+const name = ref(props.goal?.name ?? ""), grp = ref<GoalGroup>(props.goal?.grp ?? "Strength"), swap = ref("");
 const steps = reactive(Array.from({ length: 5 }, (_, i) => {
   const s = props.goal?.steps[i];
   return { title: s && !isBlank(s.title) ? s.title : "", month: s?.due.slice(0, 7) ?? FIRST[i]!, was: s };

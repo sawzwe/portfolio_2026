@@ -12,7 +12,7 @@ import { persistQueryClientRestore, persistQueryClientSave, type PersistedClient
 import { bangkokDay } from "#shared/spending";
 
 /** Change this when the shape of any Life API answer changes: older saved copies are then ignored. */
-const BUSTER = "life-4";
+const BUSTER = "life-5";
 const MAX_AGE = 30 * 86_400_000;
 
 const URLS = {

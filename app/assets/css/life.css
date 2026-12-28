@@ -3,7 +3,7 @@
    Orange is only for the streak. Loaded by pages/admin/life.vue and closet.vue. */
 :root {
   --lf-bg: #f4f6f3; --lf-card: #fff; --lf-ink: #101512; --lf-sec: #5d6962; --lf-line: #e4e9e3; --lf-edge: #cfd8d0; --lf-ring: #a9b5ad;
-  --goal-body: #c94f2f; --goal-create: #6b3f8f; --goal-learn: #1f6f8b; /* the groups on Goals, as in utils/paper/badges.ts */
+  --goal-strength: #c94f2f; --goal-spirit: #6b3f8f; --goal-intellect: #1f6f8b; /* the groups on Goals, as in utils/paper/badges.ts */
   --lf-tint: #0f6b4a; --lf-mid: #a9d1bf; --lf-soft: #e0efe7; --lf-track: #dfe5de; --lf-flame: #ff7a00; --lf-ice: #d3e5f4; --lf-red: #b3131f;
   --lf-r: 24px; /* every card */
 }
