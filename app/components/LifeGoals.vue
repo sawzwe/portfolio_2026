@@ -244,8 +244,8 @@ function saveKnown() {
 <style scoped>
 .goals { max-width: 560px; }
 .top, .side { display: grid; gap: 16px; align-content: start; }
-button { border: 0; background: none; cursor: pointer; }
-.later button, .badges button, .wears button, .gains button { color: inherit; }
+/* Not every button: that would take the color off the ones in the sheets. */
+.later button, .badges button, .wears button, .gains button { border: 0; background: none; color: inherit; cursor: pointer; }
 ul { list-style: none; margin: 0; padding: 0; }
 .first { margin: 0 0 4px; }
 .gains li + li { border-top: 1px solid var(--lf-line); }
