@@ -220,7 +220,8 @@ canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer
 .goal { position: absolute; z-index: 1; width: 100px; margin: -34px 0 0 -50px; padding: 0; border: 0; background: none; text-align: center; cursor: pointer; }
 .face { position: relative; display: block; width: 60px; height: 60px; margin: 0 auto 4px; color: #fff; }
 .locked .face { color: #7b7264; }
-.face > svg { position: absolute; inset: -5px; z-index: 1; transform: rotate(-90deg); }
+/* Sized by hand: Safari doesn't stretch an svg with `inset`. */
+.face > svg { position: absolute; left: -5px; top: -5px; width: calc(100% + 10px); height: calc(100% + 10px); z-index: 1; transform: rotate(-90deg); }
 .face circle { fill: none; stroke: rgba(255, 253, 248, 0.75); stroke-width: 4; stroke-linecap: round; }
 .face .fill { stroke: var(--c); transition: stroke-dasharray 0.4s; }
 .tag { display: inline-block; padding: 1px 7px 2px; background: #fffdf8; color: var(--lf-ink); font-size: 12.5px; line-height: 17px; font-weight: 600; white-space: nowrap; box-shadow: 1px 2px 2px rgba(45, 30, 60, 0.3); }

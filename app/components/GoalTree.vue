@@ -139,7 +139,8 @@ h3 { position: absolute; left: 24px; margin: 0; font-size: 20px; line-height: 26
 .dot-btn:active { translate: 0 2px; }
 .dot-btn:focus-visible { outline: 2px solid var(--lf-tint); outline-offset: 4px; }
 .tick path { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.share { position: absolute; inset: -6px; transform: rotate(-90deg); pointer-events: none; }
+/* Sized by hand: Safari doesn't stretch an svg with `inset`. */
+.share { position: absolute; left: -6px; top: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); pointer-events: none; }
 .share circle { fill: none; stroke: #e3ddd0; stroke-width: 7; stroke-linecap: round; }
 .share .fill { stroke: var(--c); }
 .label { position: absolute; text-align: center; font-size: 12px; line-height: 15px; color: var(--lf-sec); pointer-events: none; }
